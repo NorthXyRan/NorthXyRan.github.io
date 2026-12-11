@@ -475,7 +475,7 @@ function setupScrollChrome() {
   function syncScrollState() {
     scrollRaf = 0;
     const y = window.scrollY || window.pageYOffset || 0;
-    const barBottom = mobileMq?.matches ? 56 : 64;
+    const barBottom = mobileMq?.matches ? 60 : 64;
     const triggerLine = barBottom + Math.min(140, (window.innerHeight || 800) * 0.22);
     const titleBottom = title ? title.getBoundingClientRect().bottom : 0;
     const isPastTitle = titleBottom <= 16;
@@ -631,7 +631,7 @@ function setupTopbarSnow() {
     }
 
     const fieldH = Math.max(height, 260);
-    const targetCount = Math.max(58, Math.min(130, Math.round((width * fieldH) / 3600)));
+    const targetCount = Math.max(32, Math.min(130, Math.round((width * fieldH) / 3600)));
     while (flakes.length < targetCount) flakes.push(makeFlake(true));
     if (flakes.length > targetCount) flakes.length = targetCount;
 

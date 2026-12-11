@@ -366,12 +366,19 @@ html.has-snow-canvas .topbar-chrome {
   justify-content: center;
   background: transparent;
   border: none;
-  border-radius: 8px;
+  border-radius: 999px;
   color: var(--control-fg);
   cursor: pointer;
 }
 
-.icon-btn:hover {
+@media (hover: hover) {
+  .icon-btn:hover {
+    background: var(--control-hover-bg);
+    color: var(--text);
+  }
+}
+
+.icon-btn:active {
   background: var(--control-hover-bg);
   color: var(--text);
 }
@@ -381,9 +388,17 @@ html.is-past-title .icon-btn,
   color: rgba(255, 255, 255, 0.92);
 }
 
-html.is-past-title .icon-btn:hover,
-.topbar-chrome.is-menu-open .icon-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
+@media (hover: hover) {
+  html.is-past-title .icon-btn:hover,
+  .topbar-chrome.is-menu-open .icon-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+  }
+}
+
+html.is-past-title .icon-btn:active,
+.topbar-chrome.is-menu-open .icon-btn:active {
+  background: rgba(255, 255, 255, 0.18);
   color: #ffffff;
 }
 
@@ -1026,11 +1041,12 @@ html[data-theme="dark"] .venue-tag.tag-iui {
 @media (max-width: 820px) {
   :root {
     --page-pad-x: 16px;
-    --chrome-height: 56px;
-    --chrome-offset: 0px;
+    --chrome-height: 52px;
+    --chrome-offset: 8px;
+    --chrome-radius: 26px;
     --text-name: clamp(1.875rem, 1.28rem + 2.5vw, 2.5rem);
     --text-name-cn: clamp(1rem, 0.9rem + 0.4vw, 1.1875rem);
-    --text-chrome-brand: 1.25rem;
+    --text-chrome-brand: 1.2rem;
     --text-section: 1.25rem;
     --text-body: 0.9375rem;
     --text-sm: 0.8125rem;
@@ -1039,42 +1055,68 @@ html[data-theme="dark"] .venue-tag.tag-iui {
   }
 
   .topbar-chrome {
-    left: 0;
-    right: 0;
+    left: 10px;
+    right: 10px;
   }
 
-  .topbar-surface,
-  html.is-past-title .topbar-surface,
-  .topbar-chrome.is-menu-open .topbar-surface {
+  .topbar-surface {
     height: auto;
-    padding: 0;
+    padding: 0 0 32px;
     display: block;
-    opacity: 1;
-    visibility: visible;
-    transform: none;
-    will-change: auto;
+    border-radius: var(--chrome-radius);
+    overflow: hidden;
+    isolation: isolate;
+    opacity: 0;
+    visibility: hidden;
+    transform: translate3d(0, calc(-1 * var(--chrome-height) - var(--chrome-offset) - 6px), 0);
+    will-change: transform, opacity;
     pointer-events: none;
   }
 
-  .topbar-backdrop {
-    border-radius: 0 0 22px 22px;
-    background-image:
-      var(--topbar-bokeh),
-      linear-gradient(98deg, rgba(146, 40, 34, 0.97) 0%, rgba(114, 70, 56, 0.96) 50%, rgba(56, 78, 56, 0.97) 82%, rgba(96, 94, 76, 0.97) 100%);
-    background-size: 420px 260px, 100% 100%;
+  html.is-past-title .topbar-surface,
+  .topbar-chrome.is-menu-open .topbar-surface {
+    opacity: 1;
+    visibility: visible;
+    transform: translate3d(0, 0, 0);
+    pointer-events: none;
+  }
+
+  html[data-theme="dark"] .topbar-surface::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--chrome-radius);
+    border-radius: var(--chrome-radius) var(--chrome-radius) 0 0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-bottom: 0;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  html[data-theme="dark"] .topbar-chrome.is-menu-open .topbar-surface::before {
     opacity: 0;
-    transform: translate3d(0, calc(var(--chrome-height) - 100% - 12px), 0);
-    will-change: transform, opacity;
+  }
+
+  .topbar-backdrop {
+    inset: 0 0 32px 0;
+    border-radius: var(--chrome-radius);
+    background-size: 420px 260px, 100% 100%;
+    box-shadow: 0 10px 24px -8px rgba(20, 18, 22, 0.24);
+    transform: translate3d(0, calc(var(--chrome-height) - 100%), 0);
+    will-change: transform;
+  }
+
+  html[data-theme="dark"] .topbar-backdrop {
+    box-shadow: 0 12px 26px -8px rgba(0, 0, 0, 0.56), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   }
 
   html.is-past-title .topbar-backdrop {
-    opacity: 1;
-    transform: translate3d(0, calc(var(--chrome-height) - 100%), 0);
     pointer-events: auto;
   }
 
   .topbar-chrome.is-menu-open .topbar-backdrop {
-    opacity: 1;
     transform: translate3d(0, 0, 0);
     pointer-events: auto;
   }
@@ -1083,26 +1125,19 @@ html[data-theme="dark"] .venue-tag.tag-iui {
     display: flex;
     align-items: center;
     width: fit-content;
-    max-width: calc(100% - 112px);
+    max-width: calc(100% - 108px);
     height: var(--chrome-height);
     margin-left: 18px;
-    opacity: 0;
-    visibility: hidden;
-    transform: translate3d(0, -12px, 0);
     pointer-events: none;
-    will-change: transform, opacity;
   }
 
   html.is-past-title .chrome-brand,
   .topbar-chrome.is-menu-open .chrome-brand {
-    opacity: 1;
-    visibility: visible;
-    transform: translate3d(0, 0, 0);
     pointer-events: auto;
   }
 
   .topbar-actions {
-    right: 16px;
+    right: 12px;
   }
 
   .menu-btn {
@@ -1317,38 +1352,12 @@ html[data-theme="dark"] .venue-tag.tag-iui {
   }
 
   @media (max-width: 820px) {
-    .topbar-surface,
-    html.is-past-title .topbar-surface,
-    .topbar-chrome.is-menu-open .topbar-surface {
-      transition: none;
-    }
-
-    .chrome-brand {
-      transition:
-        opacity 0.2s var(--ease-out),
-        transform 0.26s var(--ease-out),
-        visibility 0s linear 0.24s;
-    }
-
-    html.is-past-title .chrome-brand,
-    .topbar-chrome.is-menu-open .chrome-brand {
-      transition:
-        opacity 0.22s var(--ease-out),
-        transform 0.28s var(--ease-out),
-        visibility 0s linear 0s;
-    }
-
     .topbar-backdrop {
-      transition:
-        transform 0.26s var(--ease-out),
-        opacity 0.22s var(--ease-out);
+      transition: transform 0.28s var(--ease-out);
     }
 
-    html.is-past-title .topbar-backdrop,
-    .topbar-chrome.is-menu-open .topbar-backdrop {
-      transition:
-        transform 0.28s var(--ease-out),
-        opacity 0.22s var(--ease-out);
+    html[data-theme="dark"] .topbar-surface::before {
+      transition: opacity 0.2s var(--ease-out);
     }
 
     .site-nav {
