@@ -17,4 +17,4 @@ Static academic homepage built from Markdown + YAML content with zero frontend f
 
 Double-click [preview.command](preview.command) to start the local preview (first launch requires Python 3.10+ and installs `requirements.txt` into `.venv/`). Saving any file under `contents/`, `templates/`, or `assets/` automatically rebuilds and reloads the browser.
 
-For GitHub Pages (**Settings → Pages → Source → GitHub Actions**), [.github/workflows/pages.yml](.github/workflows/pages.yml) runs all Python & Node tests, builds `index.html` and `data/*.json` (which are gitignored and never committed), and deploys on pushes to `main`.
+For GitHub Pages (**Settings → Pages → Source → GitHub Actions**), [.github/workflows/pages.yml](.github/workflows/pages.yml) runs all Python & Node tests, builds `index.html` (gitignored and never committed), and deploys on pushes to `main`.

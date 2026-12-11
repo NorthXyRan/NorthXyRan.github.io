@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Build the existing static site from Markdown content.
+"""Build the static site's index.html from Markdown content.
 
 Run ``python3 scripts/build.py`` after editing content, or import ``build_site``
 from the development server. No build timestamps are emitted, so identical
-content leaves the generated files untouched.
+content leaves the generated file untouched.
 """
 
 from __future__ import annotations
 
 import argparse
 from datetime import date
-import json
 import os
 from pathlib import Path
 import re
@@ -31,8 +30,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SECTIONS = ("bio", "service", "miscellaneous")
 # Lists rendered into the page at build time, so crawlers and link previews see
 # them without running JavaScript. site.js only paginates and filters them.
-LIST_PLACEHOLDERS = ("news", "publication_filters", "publications")
-NEWS_PER_PAGE = 3  # keep in sync with newsPerPage in assets/js/site.js
+LIST_PLACEHOLDERS = ("news", "news_per_page", "publication_filters", "publications")
+NEWS_PER_PAGE = 3  # site.js reads this from the news list's data-per-page attribute
 # Add resource types here; papers only need the matching front matter field.
 PUBLICATION_RESOURCES = (
     ("pdf", "PDF", "fa-solid fa-file-pdf"),
@@ -50,7 +49,7 @@ URL_FIELDS = {
     "venue_logo", "venue_url",
     "url", "teaser", "pdf", "video", "code", "project", "slides",
 }
-PUBLICATION_FIELDS = {"title", "year", "authors", "keywords", *TEXT_FIELDS}
+PUBLICATION_FIELDS = {"title", "date", "authors", "keywords", *TEXT_FIELDS}
 
 
 def _read(path: Path) -> str:
@@ -412,10 +411,16 @@ def _publication(path: Path, authors_directory: dict[str, dict[str, Any]]) -> di
     publication: dict[str, Any] = {
         "title": _string(metadata.get("title"), path, "title", required=True),
     }
-    year = metadata.get("year")
-    if type(year) is not int or not 1800 <= year <= 2200:
-        raise BuildError(f"{path}: year must be an integer between 1800 and 2200")
-    publication["year"] = year
+    # YAML reads an unquoted 2026-04-13 as a date; accept a quoted one too.
+    published = metadata.get("date")
+    try:
+        if isinstance(published, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", published.strip()):
+            published = date.fromisoformat(published.strip())
+    except ValueError:
+        pass
+    if type(published) is not date:
+        raise BuildError(f"{path}: date must be YYYY-MM-DD (the conference's first day)")
+    publication["date"] = published.isoformat()
     authors = metadata.get("authors")
     if not isinstance(authors, list) or not authors:
         raise BuildError(f"{path}: authors must be a nonempty list of author names or records")
@@ -449,7 +454,8 @@ def _publications(directory: Path, authors_directory: dict[str, dict[str, Any]])
         _publication(path, authors_directory)
         for path in sorted(directory.rglob("*.md"))
     ]
-    records.sort(key=lambda record: record["year"], reverse=True)
+    # Newest first; papers with the same date keep file-name order.
+    records.sort(key=lambda record: record["date"], reverse=True)
     return records
 
 
@@ -610,12 +616,24 @@ def _write_if_changed(path: Path, content: str) -> bool:
     return True
 
 
-def build_site(root: Path | str = ROOT) -> list[Path]:
-    """Validate all sources, generate site outputs, and return changed paths.
+def load_content(root: Path | str = ROOT) -> dict[str, Any]:
+    """Parse and validate news and publications without writing anything.
 
-    Validation errors raise BuildError before any output is written. Every
-    Markdown file in contents/publications is included. News follows file
-    order; publications sort by descending year.
+    Every Markdown file in contents/publications is included. News follows file
+    order; publications sort newest first by date.
+    """
+    root = Path(root).resolve()
+    authors_directory = _authors_directory(root / "contents" / "authors.yaml")
+    return {
+        "news": _news(root / "contents" / "news.md"),
+        "publications": _publications(root / "contents" / "publications", authors_directory),
+    }
+
+
+def build_site(root: Path | str = ROOT) -> list[Path]:
+    """Validate all sources, generate index.html, and return changed paths.
+
+    Validation errors raise BuildError before anything is written.
     """
     root = Path(root).resolve()
     template_path = root / "templates" / "index.html"
@@ -633,21 +651,17 @@ def build_site(root: Path | str = ROOT) -> list[Path]:
         ).strip()
         for section in SECTIONS
     }
-    news = _news(root / "contents" / "news.md")
-    authors_directory = _authors_directory(root / "contents" / "authors.yaml")
-    publications = _publications(root / "contents" / "publications", authors_directory)
-    rendered["news"] = _render_news(news)
+    content = load_content(root)
+    publications = content["publications"]
+    rendered["news"] = _render_news(content["news"])
+    rendered["news_per_page"] = str(NEWS_PER_PAGE)
     rendered["publication_filters"] = _render_publication_filters(publications)
     rendered["publications"] = _render_publications(publications)
     # Replace in one pass: literal placeholder-like text in content is content.
     names = "|".join(re.escape(name) for name in rendered)
     html = re.sub(r"\{\{ (" + names + r") \}\}", lambda match: rendered[match[1]], template)
-    outputs = {
-        root / "index.html": html,
-        root / "data" / "news.json": json.dumps(news, ensure_ascii=False, indent=2) + "\n",
-        root / "data" / "publications.json": json.dumps(publications, ensure_ascii=False, indent=2) + "\n",
-    }
-    return [path for path, content in outputs.items() if _write_if_changed(path, content)]
+    output = root / "index.html"
+    return [output] if _write_if_changed(output, html) else []
 
 
 def main() -> None:

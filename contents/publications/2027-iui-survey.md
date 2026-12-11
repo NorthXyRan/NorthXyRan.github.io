@@ -1,6 +1,6 @@
 ---
 title: "Designing Interfaces for GenAI in Education: A Systematic Survey of Interactive Systems in HCI and AIED Research"
-year: 2027
+date: 2027-02-08
 authors:
   - "Sizhe Cheng"
   - "Black Sun"

@@ -131,8 +131,6 @@ class HTTPFixture(unittest.TestCase):
             path.write_text("private source fixture", encoding="utf-8")
         (self.root / "assets").mkdir()
         (self.root / "assets/site.css").write_text("old", encoding="utf-8")
-        (self.root / "data").mkdir()
-        (self.root / "data/news.json").write_text("[]", encoding="utf-8")
 
         class Handler(dev_server.LiveReloadHandler):
             def log_message(self, *args):
@@ -185,10 +183,10 @@ class HTTPTests(HTTPFixture):
         self.assertEqual(headers["Content-Length"], head_headers["Content-Length"])
 
     def test_sources_hidden_files_and_directory_listings_are_not_served(self):
-        for path in ("/.git/config", "/%2egit/config", "/.venv/pyvenv.cfg", "/contents/news.md", "/templates/index.html", "/scripts/build.py", "/README.md", "/requirements.txt", "/preview.command", "/data/"):
+        for path in ("/.git/config", "/%2egit/config", "/.venv/pyvenv.cfg", "/contents/news.md", "/templates/index.html", "/scripts/build.py", "/README.md", "/requirements.txt", "/preview.command", "/assets/"):
             with self.subTest(path=path):
                 self.assertEqual(self.request(path)[0], 404)
-        self.assertEqual(self.request("/data/news.json")[0], 200)
+        self.assertEqual(self.request("/assets/site.css")[0], 200)
 
     def test_symlinks_cannot_expose_sources_or_files_outside_the_root(self):
         with tempfile.TemporaryDirectory() as outside:

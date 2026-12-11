@@ -1,6 +1,6 @@
 ---
 title: "Open-ended Structured Question Assessment with Human-LLM Collaboration"
-year: 2026
+date: 2026-04-13
 pdf: "/pdf/publications/Open-ended Structured Question Assessment with Human-LLM Collaboration.pdf"
 video: "https://youtu.be/cE8lAvIZVAQ"
 project: "https://northxyran.github.io/VeriGrader/"

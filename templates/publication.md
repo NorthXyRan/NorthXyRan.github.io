@@ -1,6 +1,6 @@
 ---
 title: "Paper title"
-year: 2027
+date: 2027-04-13 # The conference's first day; papers are listed newest first.
 authors:
   # Author URLs and self-emphasis are matched automatically from contents/authors.yaml
   # (trailing markers like "*" or "†" are preserved on the paper and ignored when matching).

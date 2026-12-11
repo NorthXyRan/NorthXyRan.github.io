@@ -4,4 +4,3 @@ __pycache__/
 *.py[cod]
 /_site/
 /index.html
-/data/*.json

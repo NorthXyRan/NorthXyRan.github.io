@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 import sys
 import tempfile
@@ -11,7 +10,7 @@ import unittest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build import BuildError, build_site
+from build import BuildError, build_site, load_content
 
 
 class BuildTests(unittest.TestCase):
@@ -19,7 +18,7 @@ class BuildTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name).resolve()
-        self.write("templates/index.html", "<article>{{ bio }}</article>\n<section>{{ service }}</section>\n<aside>{{ miscellaneous }}</aside>\n<div id=\"news-list\">{{ news }}</div>\n<nav>{{ publication_filters }}</nav>\n<div id=\"pub-list\">{{ publications }}</div>\n")
+        self.write("templates/index.html", "<article>{{ bio }}</article>\n<section>{{ service }}</section>\n<aside>{{ miscellaneous }}</aside>\n<div id=\"news-list\" data-per-page=\"{{ news_per_page }}\">{{ news }}</div>\n<nav>{{ publication_filters }}</nav>\n<div id=\"pub-list\">{{ publications }}</div>\n")
         self.write("contents/bio.md", "Hello **world**.")
         self.write("contents/service.md", "## Reviewer\n\nACM CHI 2027")
         self.write("contents/miscellaneous.md", "I play *piano*.")
@@ -32,12 +31,15 @@ class BuildTests(unittest.TestCase):
         return path
 
     def publication(self, name="paper.md", *, body="My **abstract**.", **overrides):
-        metadata = {"title": "A paper", "year": 2026, "authors": [{"name": "Ada Example", "emphasis": True}]}
+        metadata = {"title": "A paper", "date": "2026-01-01", "authors": [{"name": "Ada Example", "emphasis": True}]}
         metadata.update(overrides)
         return self.write("contents/publications/" + name, "---\n" + yaml.safe_dump(metadata, sort_keys=False) + "---\n\n" + body)
 
-    def read_json(self, name):
-        return json.loads((self.root / "data" / name).read_text(encoding="utf-8"))
+    def news(self):
+        return load_content(self.root)["news"]
+
+    def publications(self):
+        return load_content(self.root)["publications"]
 
     def test_markdown_sections_preserve_hooks_and_escape_raw_html(self):
         self.write("contents/bio.md", '[Advisor](https://example.org/ "advisor"), [Hong Kong University](https://hkust.edu.hk/ "hkust"), **Education (AI4Ed)**, **HCI**, and [Lab](HTTPS://EXAMPLE.ORG/lab).\n\n<script>alert(1)</script>\n\n[unsafe](javascript:alert(1))')
@@ -70,7 +72,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn('<p class="service-venue">ACM CHI 2027</p>', html)
         self.assertIn('<p>I play <em>piano</em>.</p>', html)
         self.assertEqual(
-            self.read_json("publications.json")[0]["abstract_html"],
+            self.publications()[0]["abstract_html"],
             "<p>My <strong>abstract</strong> on <strong>Education (AI4Ed)</strong>.</p>",
         )
 
@@ -82,7 +84,7 @@ class BuildTests(unittest.TestCase):
     def test_news_dates_order_markdown_and_code_fences(self):
         self.write("contents/news.md", "## 2026-08-21\n\nFirst **news**.\n\n```text\n## This is code\n```\n\n## Pinned 📌\n\n[Welcome](https://example.org/).\n\n## 2024-02-29\n\nLeap day.")
         build_site(self.root)
-        news = self.read_json("news.json")
+        news = self.news()
         self.assertEqual([item["date"] for item in news], ["26/8/21", "Pinned 📌", "24/2/29"])
         self.assertIn("<strong>news</strong>", news[0]["text"])
         self.assertIn("## This is code", news[0]["text"])
@@ -91,7 +93,7 @@ class BuildTests(unittest.TestCase):
     def test_news_reference_links_are_shared_across_entries(self):
         self.write("contents/news.md", "[top]: https://example.org/top\n\n## 2026-08-21\n\nRead [paper][bottom] and [top].\n\n## Pinned 📌\n\nAlso read [paper][bottom].\n\n[bottom]: https://example.org/paper\n")
         build_site(self.root)
-        first, second = self.read_json("news.json")
+        first, second = self.news()
         self.assertIn('href="https://example.org/top"', first["text"])
         for entry in (first, second):
             self.assertIn('<a href="https://example.org/paper" target="_blank" rel="noopener">paper</a>', entry["text"])
@@ -99,20 +101,20 @@ class BuildTests(unittest.TestCase):
     def test_news_unicode_line_separators_do_not_change_entry_boundaries(self):
         self.write("contents/news.md", "## 2026-08-21\n\nA\u2028B\u0085C\n\n## 2026-07-01\n\nNext entry.")
         build_site(self.root)
-        first, second = self.read_json("news.json")
+        first, second = self.news()
         self.assertEqual(first["text"], "<p>A\u2028B\u0085C</p>")
         self.assertEqual(second["text"], "<p>Next entry.</p>")
 
     def test_publication_discovery_years_resources_and_arbitrary_keywords(self):
         self.publication("z.md", title="2026 paper")
         self.publication("b.md", title="Resource paper", keywords=["Education", "Robotics & Art"], pdf="/pdf/paper.pdf", code="https://example.org/code", authors=[{"name": "Ada", "url": "https://example.org/", "emphasis": False}])
-        self.publication("nested/c.md", title="Nested paper", year=2025)
-        self.publication("newer.md", title="Newest", year=2027, keywords="Visual Analytics, An entirely new category")
+        self.publication("nested/c.md", title="Nested paper", date="2025-06-01")
+        self.publication("newer.md", title="Newest", date="2027-03-01", keywords="Visual Analytics, An entirely new category")
         self.publication("_paper.md", title="Underscore filename")
         self.publication("_collection/paper.md", title="Underscore directory")
         build_site(self.root)
-        publications = self.read_json("publications.json")
-        self.assertEqual([paper["year"] for paper in publications], [2027, 2026, 2026, 2026, 2026, 2025])
+        publications = self.publications()
+        self.assertEqual([paper["date"][:4] for paper in publications], ["2027", "2026", "2026", "2026", "2026", "2025"])
         self.assertEqual({paper["title"] for paper in publications}, {"Newest", "2026 paper", "Resource paper", "Nested paper", "Underscore filename", "Underscore directory"})
         self.assertEqual(publications[0]["keywords"], "Visual Analytics, An entirely new category")
         paper = next(paper for paper in publications if paper["title"] == "Resource paper")
@@ -124,13 +126,26 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(paper["abstract_html"], "<p>My <strong>abstract</strong>.</p>")
         self.assertNotIn("abstract", paper)
 
+    def test_date_orders_papers_within_a_year(self):
+        self.publication("a.md", title="New Year 2026")
+        self.publication("b.md", title="March 2026", date="2026-03-02")
+        self.publication("c.md", title="October 2026", date="2026-10-20")
+        self.write("contents/publications/d.md", "---\ntitle: January 2027\ndate: 2027-01-05\nauthors: [Ada]\n---\n")
+        build_site(self.root)
+        self.assertEqual(
+            [paper["title"] for paper in self.publications()],
+            ["January 2027", "October 2026", "March 2026", "New Year 2026"],
+        )
+        html = self.html()
+        self.assertLess(html.index("October 2026"), html.index("March 2026"))
+
     def test_generic_venue_fields_and_optional_venue(self):
         self.publication("journal.md", title="Journal paper", venue="IEEE Transactions on Visualization and Computer Graphics", venue_short="TVCG", venue_logo="/images/tvcg.png", venue_url="https://example.org/journal")
         self.publication("no-venue.md", title="Preprint")
         self.publication("empty-venue.md", title="Empty venue", venue=" ")
         self.publication("conference.md", title="Conference paper", venue="CHI 2026", venue_short="CHI", venue_logo="/images/chi.png", venue_url="https://example.org/chi")
         build_site(self.root)
-        publications = {paper["title"]: paper for paper in self.read_json("publications.json")}
+        publications = {paper["title"]: paper for paper in self.publications()}
         journal = publications["Journal paper"]
         self.assertEqual(journal["venue"], "IEEE Transactions on Visualization and Computer Graphics")
         self.assertEqual(journal["venue_short"], "TVCG")
@@ -147,6 +162,7 @@ class BuildTests(unittest.TestCase):
         self.write("contents/news.md", "\n\n".join(f"## 2026-01-{day:02d}\n\nNews <{day}> **bold**" for day in range(1, 6)))
         build_site(self.root)
         html = self.html()
+        self.assertIn('data-per-page="3"', html)
         self.assertEqual(html.count('<article class="news-row">'), 3)
         self.assertEqual(html.count('<article class="news-row is-later-page">'), 2)
         self.assertIn('<div class="news-date">26/1/1</div><div class="news-text"><p>News &lt;1&gt; <strong>bold</strong></p></div>', html)
@@ -206,20 +222,23 @@ class BuildTests(unittest.TestCase):
 
     def test_missing_or_empty_publication_directory_is_valid(self):
         build_site(self.root)
-        self.assertEqual(self.read_json("publications.json"), [])
+        self.assertEqual(self.publications(), [])
         (self.root / "contents" / "publications").mkdir()
         self.assertEqual(build_site(self.root), [])
         self.write("contents/news.md", "")
         build_site(self.root)
-        self.assertEqual(self.read_json("news.json"), [])
+        self.assertEqual(self.news(), [])
 
     def test_invalid_metadata_has_filename_and_field(self):
         cases = [
             ({"title": ""}, "title"),
-            ({"year": True}, "year"),
-            ({"year": "2026"}, "year"),
-            ({"year": 2026.5}, "year"),
-            ({"year": 5}, "year"),
+            ({"date": None}, "date"),
+            ({"date": True}, "date"),
+            ({"date": 2026}, "date"),
+            ({"year": 2026}, "unknown publication field(s): year"),
+            ({"date": "2026-13-01"}, "date"),
+            ({"date": "April 2026"}, "date"),
+            ({"date": 20260413}, "date"),
             ({"authors": []}, "authors"),
             ({"authors": [123]}, "authors[0]"),
             ({"authors": ["   "]}, "authors[0]"),
@@ -261,9 +280,9 @@ class BuildTests(unittest.TestCase):
                 self.assertIn(message, str(error.exception))
 
     def test_indented_yaml_delimiter_stays_inside_block_scalar(self):
-        self.write("contents/publications/multiline.md", "---\ntitle: |\n  A multiline title\n  ---\n  continued\nyear: 2026\nauthors:\n  - name: Ada\n---\n\nThe actual abstract.")
+        self.write("contents/publications/multiline.md", "---\ntitle: |\n  A multiline title\n  ---\n  continued\ndate: 2026-01-01\nauthors:\n  - name: Ada\n---\n\nThe actual abstract.")
         build_site(self.root)
-        paper = self.read_json("publications.json")[0]
+        paper = self.publications()[0]
         self.assertEqual(paper["title"], "A multiline title\n---\ncontinued")
         self.assertEqual(paper["abstract_html"], "<p>The actual abstract.</p>")
 
@@ -278,25 +297,24 @@ class BuildTests(unittest.TestCase):
     def test_invalid_input_leaves_all_existing_outputs_untouched(self):
         self.publication()
         build_site(self.root)
-        outputs = [self.root / "index.html", self.root / "data/news.json", self.root / "data/publications.json"]
-        before = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in outputs}
+        output = self.root / "index.html"
+        before = (output.read_bytes(), output.stat().st_mtime_ns)
         self.write("contents/bio.md", "A valid edit that must not be written yet.")
-        self.publication(year="not a year")
+        self.publication(date="not a date")
         with self.assertRaises(BuildError):
             build_site(self.root)
-        self.assertEqual(before, {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in outputs})
+        self.assertEqual(before, (output.read_bytes(), output.stat().st_mtime_ns))
 
     def test_writes_only_changed_outputs(self):
         self.publication()
-        changed = build_site(self.root)
-        self.assertEqual(len(changed), 3)
-        mtimes = {path: path.stat().st_mtime_ns for path in changed}
+        output = self.root / "index.html"
+        self.assertEqual(build_site(self.root), [output])
+        mtime = output.stat().st_mtime_ns
         self.assertEqual(build_site(self.root), [])
-        self.assertEqual(mtimes, {path: path.stat().st_mtime_ns for path in changed})
+        self.assertEqual(output.stat().st_mtime_ns, mtime)
         self.write("contents/bio.md", "Updated bio.")
-        self.assertEqual(build_site(self.root), [self.root / "index.html"])
-        for path in changed[1:]:
-            self.assertEqual(path.stat().st_mtime_ns, mtimes[path])
+        self.assertEqual(build_site(self.root), [output])
+        self.assertFalse((self.root / "data").exists())
 
     def test_authors_directory_auto_links_strips_role_markers_and_allows_overrides(self):
         self.write(
@@ -306,13 +324,13 @@ class BuildTests(unittest.TestCase):
         self.publication(
             "iui.md",
             title="Corresponding paper",
-            year=2027,
+            date="2027-02-08",
             authors=["Fengyan Lin†", "Unlisted Coauthor", "Yong Wang*"],
         )
         self.publication(
             "chi.md",
             title="Coauthor paper",
-            year=2026,
+            date="2026-04-13",
             authors=[
                 "Fengyan Lin",
                 "Yong Wang",
@@ -320,7 +338,7 @@ class BuildTests(unittest.TestCase):
             ],
         )
         build_site(self.root)
-        first, second = self.read_json("publications.json")
+        first, second = self.publications()
         self.assertEqual(
             first["authors"],
             [
@@ -360,7 +378,6 @@ class BuildTests(unittest.TestCase):
         with self.assertRaisesRegex(BuildError, "exactly one"):
             build_site(self.root)
         self.assertFalse((self.root / "index.html").exists())
-        self.assertFalse((self.root / "data").exists())
 
 
 if __name__ == "__main__":

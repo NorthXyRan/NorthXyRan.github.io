@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir _site
           cp index.html favicon_64.ico favicon_256.png google17577d2d0f0183fc.html _site/
-          cp -R assets data images pdf slides _site/
+          cp -R assets images pdf slides _site/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

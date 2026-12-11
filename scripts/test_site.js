@@ -62,7 +62,7 @@ function page() {
 
   const pager = new Element();
   const tabs = new Element();
-  const newsList = new Element({ class: "news-list" });
+  const newsList = new Element({ class: "news-list", "data-per-page": "3" });
   let rows = [];
   let cards = [];
   document = {
@@ -143,6 +143,7 @@ test("publication filters hide cards outside the chosen category and keep tab st
 test("news pagination shows three rows per page and marks the list as paged", () => {
   const view = page();
   view.news(7);
+  assert.equal(view.pager.hidden, false);
   assert.deepEqual(view.visibleNews(), ["News 1", "News 2", "News 3"]);
   assert.ok(view.newsList.classList.contains("is-paged"));
   view.click(view.pager.querySelector('[data-news-page="3"]'));
@@ -154,8 +155,16 @@ test("news pagination shows three rows per page and marks the list as paged", ()
 test("a single page of news hides the pager", () => {
   const view = page();
   view.news(3);
-  assert.equal(view.pager.style.display, "none");
+  assert.equal(view.pager.hidden, true);
   assert.deepEqual(view.visibleNews(), ["News 1", "News 2", "News 3"]);
+});
+
+test("page size comes from the list's data-per-page attribute", () => {
+  const view = page();
+  view.newsList.dataset.perPage = "2";
+  view.news(5);
+  assert.deepEqual(view.visibleNews(), ["News 1", "News 2"]);
+  assert.equal(view.pager.children.filter((button) => button.classList.contains("pager-num")).length, 3);
 });
 
 test("news pagination retains keyboard focus and updates when the viewport changes", () => {

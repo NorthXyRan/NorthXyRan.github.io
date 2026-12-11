@@ -74,8 +74,12 @@
         const theme = stored === "dark" || stored === "light" ? stored : prefersDark ? "dark" : "light";
         document.documentElement.dataset.theme = theme;
         document.documentElement.style.colorScheme = theme;
-        // Lets CSS hide later news pages before site.js paginates them.
+        // Lets CSS hide later news pages before site.js paginates them. If site.js
+        // never takes over (failed to load or crashed), show every news row again.
         document.documentElement.classList.add("js");
+        window.addEventListener("load", () => {
+          if (!document.querySelector("#news-list.is-paged")) document.documentElement.classList.remove("js");
+        });
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -165,7 +169,7 @@
         <aside class="bio-left">
           <img class="avatar" src="/images/profile_2026.jpg" width="640" height="853" alt="Fengyan Lin" />
           <div class="icon-row">
-            <a href="https://hkust.edu.hk/" target="_blank" rel="noopener" title="School" aria-label="HKUST">
+            <a href="https://hkust.edu.hk/" target="_blank" rel="noopener" title="HKUST" aria-label="HKUST">
               <i class="fa-solid fa-building-columns" aria-hidden="true"></i>
             </a>
             <a href="https://scholar.google.com/citations?user=ujK_mmAAAAAJ&hl=en" target="_blank" rel="noopener" title="Google Scholar" aria-label="Google Scholar">
@@ -232,9 +236,9 @@
       <section id="news" class="section-gap">
         <div class="section-title-row">
           <h2 class="section-heading"><span class="section-marker" aria-hidden="true">#</span> News</h2>
-          <div class="pager" aria-label="News pages"></div>
+          <div class="pager" role="group" aria-label="News pages" hidden></div>
         </div>
-        <div id="news-list" class="news-list" aria-live="polite">
+        <div id="news-list" class="news-list" data-per-page="{{ news_per_page }}" aria-live="polite">
           {{ news }}
         </div>
       </section>
@@ -247,7 +251,7 @@
 
         <div class="pub-tabs" role="group" aria-label="Publication categories">{{ publication_filters }}</div>
 
-        <div id="pub-list" class="pub-list" aria-live="polite">
+        <div id="pub-list" class="pub-list">
           {{ publications }}
         </div>
       </section>

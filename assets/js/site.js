@@ -1,10 +1,16 @@
 // News rows, publication cards, and filter tabs are rendered into index.html by
 // scripts/build.py; this script only paginates, filters, and toggles them.
 let newsPage = 1;
-const newsPerPage = 3; // keep in sync with NEWS_PER_PAGE in scripts/build.py
 let currentFilter = "all";
 
 const THEME_KEY = "nx_theme";
+// Must match the 820px breakpoint in site.css and the <source media> logos in index.html.
+const MOBILE_QUERY = "(max-width: 820px)";
+const mobileViewport = typeof window !== "undefined" ? window.matchMedia?.(MOBILE_QUERY) : undefined;
+
+function isMobileViewport() {
+  return Boolean(mobileViewport?.matches);
+}
 
 function onMediaChange(mq, handler) {
   if (!mq) return;
@@ -88,9 +94,8 @@ function setupMenuNav() {
     emitTopbarStateChange();
   }
 
-  const mobileViewport = window.matchMedia?.("(max-width: 820px)");
   onMediaChange(mobileViewport, () => {
-    if (!mobileViewport.matches) setMenuOpen(false);
+    if (!isMobileViewport()) setMenuOpen(false);
   });
 
   btn.addEventListener("click", (e) => {
@@ -126,8 +131,13 @@ function newsRows() {
   return Array.from(document.querySelectorAll("#news-list .news-row"));
 }
 
+// build.py writes its page size onto the list, so the two never drift apart.
+function newsPerPage() {
+  return Number(document.getElementById("news-list")?.dataset.perPage) || 3;
+}
+
 function newsPageCount() {
-  return Math.max(1, Math.ceil(newsRows().length / newsPerPage));
+  return Math.max(1, Math.ceil(newsRows().length / newsPerPage()));
 }
 
 function updatePager() {
@@ -137,18 +147,13 @@ function updatePager() {
   const focusedPage = focusedButton && pager.contains(focusedButton) ? focusedButton.dataset.newsPage : null;
 
   const maxPage = newsPageCount();
-  const isMobile =
-    typeof window !== "undefined" &&
-    window.matchMedia &&
-    window.matchMedia("(max-width: 820px)").matches;
+  const isMobile = isMobileViewport();
 
-  if (maxPage <= 1) {
-    pager.style.display = "none";
+  pager.hidden = maxPage <= 1;
+  if (pager.hidden) {
     newsPage = 1;
     return;
   }
-
-  pager.style.display = "flex";
 
   // Show a sliding 2-page window on mobile to keep the header row compact.
   const start = isMobile ? Math.min(newsPage, Math.max(1, maxPage - 1)) : 1;
@@ -173,14 +178,15 @@ function updatePager() {
 }
 
 function setupNewsPager() {
-  onMediaChange(window.matchMedia?.("(max-width: 820px)"), updatePager);
+  onMediaChange(mobileViewport, updatePager);
 }
 
 function renderNews() {
   newsPage = Math.min(Math.max(1, newsPage), newsPageCount());
-  const start = (newsPage - 1) * newsPerPage;
+  const perPage = newsPerPage();
+  const start = (newsPage - 1) * perPage;
   newsRows().forEach((row, index) => {
-    row.hidden = index < start || index >= start + newsPerPage;
+    row.hidden = index < start || index >= start + perPage;
   });
   // From here on the hidden attribute, not the pre-script CSS rule, decides visibility.
   document.getElementById("news-list")?.classList.add("is-paged");
@@ -252,11 +258,18 @@ function setupScrollChrome() {
   const sectionEls = sectionIds
     .map((id) => [id, document.getElementById(id)])
     .filter(([, el]) => Boolean(el));
-  const mobileMq = window.matchMedia?.("(max-width: 820px)");
 
   let lastActiveId = "";
   let lastPastTitle = null;
   let scrollRaf = 0;
+
+  // Bottom edge of the floating topbar, read from the same CSS variables that place it.
+  function chromeBottom() {
+    const styles = window.getComputedStyle?.(root);
+    const height = parseFloat(styles?.getPropertyValue("--chrome-height")) || 52;
+    const offset = parseFloat(styles?.getPropertyValue("--chrome-offset")) || 0;
+    return height + offset;
+  }
 
   function setActiveSection(activeId) {
     if (activeId === lastActiveId) return;
@@ -272,7 +285,7 @@ function setupScrollChrome() {
   function syncScrollState() {
     scrollRaf = 0;
     const y = window.scrollY || window.pageYOffset || 0;
-    const barBottom = mobileMq?.matches ? 60 : 64;
+    const barBottom = chromeBottom();
     const triggerLine = barBottom + Math.min(140, (window.innerHeight || 800) * 0.22);
     const titleBottom = title ? title.getBoundingClientRect().bottom : 0;
     const isPastTitle = titleBottom <= 16;
@@ -353,7 +366,6 @@ function setupTopbarSnow() {
 
   document.documentElement.classList.add("has-snow-canvas");
 
-  const mobileMq = window.matchMedia?.("(max-width: 820px)");
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 
   let width = 0;
@@ -479,18 +491,30 @@ function setupTopbarSnow() {
   window.addEventListener("topbarstatechange", updateLoopState);
   document.addEventListener("visibilitychange", updateLoopState);
   onMediaChange(reducedMotion, updateLoopState);
-  onMediaChange(mobileMq, updateLoopState);
+  onMediaChange(mobileViewport, updateLoopState);
 
   updateLoopState();
 }
 
+// An error in one feature must not stop the rest, above all the news pager:
+// until renderNews() runs, CSS keeps later news pages hidden.
+function safely(setup) {
+  try {
+    return setup();
+  } catch (error) {
+    console.error(error);
+    return undefined;
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
-  setupThemeToggle();
-  setupMenuNav();
-  const resyncScrollChrome = setupScrollChrome();
-  setupTopbarSnow();
-  setupNewsPager();
-  renderNews();
-  syncReducedMotionVideos();
-  resyncScrollChrome();
+  // Content first, then page chrome, then decorative effects such as the seasonal snow.
+  safely(setupNewsPager);
+  safely(renderNews);
+  safely(syncReducedMotionVideos);
+  safely(setupThemeToggle);
+  safely(setupMenuNav);
+  const resyncScrollChrome = safely(setupScrollChrome);
+  safely(setupTopbarSnow);
+  if (resyncScrollChrome) safely(resyncScrollChrome);
 });
