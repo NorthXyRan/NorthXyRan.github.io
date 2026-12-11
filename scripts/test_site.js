@@ -21,12 +21,14 @@ function page() {
       this.children = [];
       this.style = {};
       this.disabled = "disabled" in attributes;
+      this.hidden = false;
       Object.entries(attributes).forEach(([key, value]) => {
         if (key.startsWith("data-")) this.dataset[key.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = value;
       });
       const classes = new Set((attributes.class || "").split(/\s+/));
       this.classList = {
         contains: (name) => classes.has(name),
+        add: (name) => classes.add(name),
         toggle(name, force) {
           if (force ?? !classes.has(name)) classes.add(name);
           else classes.delete(name);
@@ -60,12 +62,18 @@ function page() {
 
   const pager = new Element();
   const tabs = new Element();
-  const ids = new Map([["news-list", new Element()], ["pub-list", new Element()]]);
+  const newsList = new Element({ class: "news-list" });
+  let rows = [];
+  let cards = [];
   document = {
     body: new Element(),
     querySelector: (selector) => ({ ".pager": pager, ".pub-tabs": tabs })[selector] || null,
-    querySelectorAll: (selector) => tabs.children.filter((child) => child.matches(selector)),
-    getElementById: (id) => ids.get(id),
+    querySelectorAll: (selector) => ({
+      "#news-list .news-row": rows,
+      "#pub-list .pub-card": cards,
+      ".tab": tabs.children,
+    })[selector] || [],
+    getElementById: (id) => ({ "news-list": newsList })[id] || null,
     addEventListener: (event, callback) => listeners.set(event, callback),
   };
   document.activeElement = document.body;
@@ -75,116 +83,84 @@ function page() {
     HTMLElement: Element,
     URL,
     console: { error() {} },
-    fetch: async () => ({ ok: true, json: async () => [] }),
   });
   vm.runInContext(source, context);
   return {
-    context, document, pager, tabs, viewport,
-    publications(records) {
-      context.records = records;
-      vm.runInContext("PUBS = records.map(normalizePublication); renderPublicationFilters(); renderPubs();", context);
+    context, document, pager, tabs, newsList, viewport,
+    // Mirrors the markup scripts/build.py renders into index.html.
+    news(count) {
+      rows = Array.from({ length: count }, (_, index) => {
+        const row = new Element({ class: "news-row" });
+        row.text = `News ${index + 1}`;
+        return row;
+      });
+      vm.runInContext("newsPage = 1; renderNews(); setupNewsPager();", context);
     },
-    news(records) {
-      context.records = records;
-      vm.runInContext("NEWS = records; newsPage = 1; renderNews(); setupNewsPager();", context);
+    publications(categoriesByTitle, tabHtml) {
+      cards = Object.entries(categoriesByTitle).map(([title, categories]) => {
+        const card = new Element({ class: "pub-card", "data-categories": categories });
+        card.title = title;
+        return card;
+      });
+      tabs.innerHTML = tabHtml;
     },
+    visibleNews: () => rows.filter((row) => !row.hidden).map((row) => row.text),
+    visiblePublications: () => cards.filter((card) => !card.hidden).map((card) => card.title),
     click(target) { listeners.get("click")({ target }); },
-    html(id) { return ids.get(id).innerHTML; },
   };
 }
 
-function paper(title, metadata = {}) {
-  return { title, year: 2026, authors: [{ name: "Ada" }], abstract_html: "", ...metadata };
-}
-
-test("keywords named All, spaces, hyphens, and quoted labels filter independently", () => {
+test("publication filters hide cards outside the chosen category and keep tab state", () => {
   const view = page();
-  view.publications([
-    paper("All category paper", { keywords: ["All"] }),
-    paper("Space category paper", { keywords: ["Human AI"] }),
-    paper("Hyphen category paper", { keywords: ["Human-AI"] }),
-    paper("Case variant paper", { keywords: [" HUMAN   AI "] }),
-    paper("Quoted category paper", { keywords: ['Art & "HCI"'] }),
-  ]);
-  assert.equal(view.tabs.children.length, 5, "only case/whitespace variants share a category");
-  for (const [label, expected, excluded] of [
-    ["All", ["All category paper"], ["Space category paper"]],
-    ["Human AI", ["Space category paper", "Case variant paper"], ["Hyphen category paper"]],
-    ["Human-AI", ["Hyphen category paper"], ["Space category paper"]],
+  view.publications(
+    {
+      "All category paper": "keyword:all",
+      "Space category paper": "keyword:human%20ai",
+      "Hyphen category paper": "keyword:human-ai",
+      "Two category paper": "keyword:human%20ai keyword:education",
+      "Uncategorized paper": "",
+    },
+    ['all', 'keyword:all', 'keyword:human%20ai', 'keyword:human-ai'].map((id) =>
+      `<button type="button" class="tab" data-filter="${id}" aria-pressed="false">${id}</button>`).join(""),
+  );
+  const tab = (id) => view.tabs.children.find((button) => button.dataset.filter === id);
+  for (const [id, expected] of [
+    ["keyword:all", ["All category paper"]],
+    ["keyword:human%20ai", ["Space category paper", "Two category paper"]],
+    ["keyword:human-ai", ["Hyphen category paper"]],
+    ["all", ["All category paper", "Space category paper", "Hyphen category paper", "Two category paper", "Uncategorized paper"]],
   ]) {
-    const button = view.tabs.children.find((item) => item.textContent === label);
-    assert.ok(button, `filter for ${label} exists`);
-    view.click(button);
-    expected.forEach((title) => assert.ok(view.html("pub-list").includes(title)));
-    excluded.forEach((title) => assert.ok(!view.html("pub-list").includes(title)));
-    assert.equal(button.getAttribute("aria-pressed"), "true");
+    view.click(tab(id));
+    assert.deepEqual(view.visiblePublications(), expected, `filter ${id}`);
+    assert.equal(tab(id).getAttribute("aria-pressed"), "true");
+    assert.ok(tab(id).classList.contains("is-active"));
+    view.tabs.children.filter((button) => button !== tab(id)).forEach((button) => {
+      assert.equal(button.getAttribute("aria-pressed"), "false");
+    });
   }
-  view.click(view.tabs.children.find((item) => item.textContent.startsWith("Art &")));
-  assert.ok(view.html("pub-list").includes("Quoted category paper"));
-  assert.ok(view.tabs.innerHTML.includes("Art &amp; &quot;HCI&quot;"));
-  view.click(view.tabs.children[0]);
-  assert.equal((view.html("pub-list").match(/<article /g) || []).length, 5);
 });
 
-test("generic venue cards keep logos/resources optional and escape metadata and URLs", () => {
+test("news pagination shows three rows per page and marks the list as paged", () => {
   const view = page();
-  view.publications([paper('Title <img src=x> & "quoted"', {
-    venue: "CHI 2026", venue_short: "CHI", venue_logo: "/images/chi.png", venue_url: "https://chi.example.org/",
-    teaser: "/images/paper.png", pdf: '/pdf/paper.pdf?title="quoted"&page=1', code: "javascript:alert(1)",
-    url: "https://example.org/paper?q=a&b=c", abstract_html: "<p>Abstract with <strong>Markdown</strong>.</p>",
-    authors: [{ name: "Ada <Example>", url: 'https://example.org/?q="Ada"&x=1', emphasis: true }],
-  })]);
-  let html = view.html("pub-list");
-  assert.ok(html.includes('class="venue-tag tag-chi"'));
-  assert.ok(html.includes('src="/images/chi.png"'));
-  assert.ok(html.includes('src="/images/paper.png"'));
-  assert.ok(html.includes('href="/pdf/paper.pdf?title=&quot;quoted&quot;&amp;page=1"'));
-  assert.ok(html.includes("<strong><a"));
-  assert.ok(html.includes("Ada &lt;Example&gt;"));
-  assert.ok(html.includes("Title &lt;img src=x&gt; &amp; &quot;quoted&quot;"));
-  assert.ok(html.includes("<strong>Markdown</strong>"));
-  assert.ok(!html.includes("javascript:"));
-  assert.ok(!html.includes(">Code<"));
-  assert.ok(!html.includes("pub-card--no-teaser"));
-
-  view.publications([paper("Journal article", { venue: "Example Journal", venue_short: "EJ" })]);
-  html = view.html("pub-list");
-  assert.ok(html.includes("Example Journal"));
-  assert.ok(html.includes("pub-card--no-teaser"));
-  assert.ok(html.includes("pub-header--no-logo"));
-  assert.ok(!html.includes("pub-abstract-toggle"));
-  assert.ok(!html.includes("<img"));
-  assert.ok(!html.includes("<a "));
-  assert.ok(!html.includes("pub-link-placeholder"));
+  view.news(7);
+  assert.deepEqual(view.visibleNews(), ["News 1", "News 2", "News 3"]);
+  assert.ok(view.newsList.classList.contains("is-paged"));
+  view.click(view.pager.querySelector('[data-news-page="3"]'));
+  assert.deepEqual(view.visibleNews(), ["News 7"]);
+  view.click(view.pager.querySelector('[data-news-page="prev"]'));
+  assert.deepEqual(view.visibleNews(), ["News 4", "News 5", "News 6"]);
 });
 
-test("publication video teasers loop silently without a poster or playback controls", () => {
+test("a single page of news hides the pager", () => {
   const view = page();
-  const publication = paper("Recorded demo", {
-    teaser: "/images/demo.MP4?quality=high&version=2",
-    video: "https://example.org/paper-video",
-  });
-  view.publications([publication]);
-  const html = view.html("pub-list");
-  assert.ok(html.includes('<video class="pub-teaser" src="/images/demo.MP4?quality=high&amp;version=2"'));
-  assert.doesNotMatch(html, /<video\b[^>]*\bposter=/);
-  assert.match(html, /autoplay muted loop playsinline/);
-  assert.doesNotMatch(html, /<video\b[^>]*\scontrols(?=[\s=>])/);
-  assert.match(html, /href="https:\/\/example\.org\/paper-video"/);
-});
-
-test("an explicitly empty PDF appears as a disabled button", () => {
-  const view = page();
-  view.publications([paper("Paper pending PDF", { pdf: "", video: "" })]);
-  const html = view.html("pub-list");
-  assert.match(html, /<button type="button" class="pub-link-placeholder" disabled>.*<span>PDF<\/span><\/button>/);
-  assert.doesNotMatch(html, /href=""/);
-  assert.doesNotMatch(html, /<span>Video<\/span>/);
+  view.news(3);
+  assert.equal(view.pager.style.display, "none");
+  assert.deepEqual(view.visibleNews(), ["News 1", "News 2", "News 3"]);
 });
 
 test("news pagination retains keyboard focus and updates when the viewport changes", () => {
   const view = page();
-  view.news(Array.from({ length: 10 }, (_, index) => ({ date: `26/1/${index + 1}`, text: `<p>News ${index + 1}</p>` })));
+  view.news(10);
   const pageButtons = () => view.pager.children.filter((button) => button.classList.contains("pager-num"));
   assert.equal(pageButtons().length, 4);
   view.viewport.matches = true;
@@ -197,25 +173,9 @@ test("news pagination retains keyboard focus and updates when the viewport chang
     assert.ok(view.pager.contains(view.document.activeElement), "focus stays in the pager after DOM replacement");
     assert.ok(!view.document.activeElement.disabled);
   }
-  assert.ok(view.html("news-list").includes("News 10"));
-  assert.ok(!view.html("news-list").includes("News 9"));
+  assert.deepEqual(view.visibleNews(), ["News 10"]);
   assert.equal(view.document.activeElement.dataset.newsPage, "4", "the final page receives focus when Next becomes disabled");
   view.viewport.matches = false;
   view.viewport.change();
   assert.equal(pageButtons().length, 4);
-});
-
-test("unavailable or malformed JSON shows a load error, while an empty list is valid", async () => {
-  const view = page();
-  view.context.fetch = async () => ({ ok: false, status: 404 });
-  await view.context.loadNewsFromJson();
-  assert.ok(view.html("news-list").includes('role="alert"'));
-  assert.ok(view.html("news-list").includes("Unable to load news"));
-  view.context.fetch = async () => ({ ok: true, json: async () => null });
-  await view.context.loadPubsFromJson();
-  assert.ok(view.html("pub-list").includes("Unable to load publications"));
-  view.context.fetch = async () => ({ ok: true, json: async () => [] });
-  await view.context.loadPubsFromJson();
-  assert.ok(view.html("pub-list").includes("No publications yet."));
-  assert.ok(!view.html("pub-list").includes('role="alert"'));
 });

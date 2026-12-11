@@ -19,7 +19,7 @@ class BuildTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name).resolve()
-        self.write("templates/index.html", "<article>{{ bio }}</article>\n<section>{{ service }}</section>\n<aside>{{ miscellaneous }}</aside>\n")
+        self.write("templates/index.html", "<article>{{ bio }}</article>\n<section>{{ service }}</section>\n<aside>{{ miscellaneous }}</aside>\n<div id=\"news-list\">{{ news }}</div>\n<nav>{{ publication_filters }}</nav>\n<div id=\"pub-list\">{{ publications }}</div>\n")
         self.write("contents/bio.md", "Hello **world**.")
         self.write("contents/service.md", "## Reviewer\n\nACM CHI 2027")
         self.write("contents/miscellaneous.md", "I play *piano*.")
@@ -139,6 +139,70 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("venue", publications["Preprint"])
         self.assertEqual(publications["Empty venue"]["venue"], "")
         self.assertEqual(publications["Conference paper"]["venue_short"], "CHI")
+
+    def html(self):
+        return (self.root / "index.html").read_text(encoding="utf-8")
+
+    def test_news_rows_are_rendered_with_later_pages_marked(self):
+        self.write("contents/news.md", "\n\n".join(f"## 2026-01-{day:02d}\n\nNews <{day}> **bold**" for day in range(1, 6)))
+        build_site(self.root)
+        html = self.html()
+        self.assertEqual(html.count('<article class="news-row">'), 3)
+        self.assertEqual(html.count('<article class="news-row is-later-page">'), 2)
+        self.assertIn('<div class="news-date">26/1/1</div><div class="news-text"><p>News &lt;1&gt; <strong>bold</strong></p></div>', html)
+
+    def test_publication_cards_escape_metadata_and_render_resources(self):
+        self.publication(
+            title='Title <img src=x> & "quoted"', venue="CHI 2026", venue_short="CHI", venue_logo="/images/chi.png",
+            venue_url="https://chi.example.org/", teaser="/images/paper.png", pdf='/pdf/paper.pdf?title="quoted"&page=1',
+            url="https://example.org/paper?q=a&b=c", keywords=["Human AI", " HUMAN   AI ", 'Art & "HCI"'],
+            authors=[{"name": "Ada <Example>", "url": 'https://example.org/?q="Ada"&x=1', "emphasis": True}, "Bob"],
+        )
+        build_site(self.root)
+        html = self.html()
+        self.assertIn('class="venue-tag tag-chi">CHI 2026</span>', html)
+        self.assertIn('<a href="https://chi.example.org/" target="_blank" rel="noopener"><img src="/images/chi.png" alt="CHI 2026 logo" /></a>', html)
+        self.assertIn('<img src="/images/paper.png" alt="Title &lt;img src=x&gt; &amp; &quot;quoted&quot;" loading="lazy" />', html)
+        self.assertIn('href="/pdf/paper.pdf?title=&quot;quoted&quot;&amp;page=1"', html)
+        self.assertIn('<a href="https://example.org/paper?q=a&amp;b=c" target="_blank" rel="noopener">Title &lt;img src=x&gt;', html)
+        self.assertIn('<strong><a href="https://example.org/?q=&quot;Ada&quot;&amp;x=1" target="_blank" rel="noopener">Ada &lt;Example&gt;</a></strong>, Bob', html)
+        self.assertIn('data-categories="keyword:human%20ai keyword:art%20%26%20%22hci%22"', html)
+        self.assertIn('data-filter="keyword:human%20ai" aria-pressed="false" aria-controls="pub-list">Human AI</button>', html)
+        self.assertIn('Art &amp; &quot;HCI&quot;</button>', html)
+        self.assertIn('class="tab is-active" data-filter="all" aria-pressed="true"', html)
+        self.assertIn('aria-controls="pub-abstract-0"', html)
+        self.assertIn('<div class="pub-abstract" id="pub-abstract-0" hidden><p>My <strong>abstract</strong>.</p></div>', html)
+        self.assertNotIn("pub-card--no-teaser", html)
+        self.assertNotIn("<script", html)
+
+    def test_publication_cards_omit_optional_parts(self):
+        self.publication("journal.md", title="Journal article", venue="Example Journal", venue_short="EJ", body="")
+        build_site(self.root)
+        html = self.html()
+        self.assertIn('<article class="pub-card pub-card--no-teaser" data-categories="">', html)
+        self.assertIn("pub-header--no-logo", html)
+        self.assertIn("Example Journal", html)
+        self.assertNotIn("pub-abstract", html)
+        self.assertNotIn("<img", html)
+        self.assertNotIn("pub-link-placeholder", html)
+
+    def test_video_teasers_and_pending_pdf(self):
+        self.publication(teaser="/images/demo.MP4?quality=high&version=2", video="https://example.org/paper-video", pdf="", code="")
+        build_site(self.root)
+        html = self.html()
+        self.assertIn('<video class="pub-teaser" src="/images/demo.MP4?quality=high&amp;version=2" aria-label="A paper teaser" autoplay muted loop playsinline preload="metadata"></video>', html)
+        self.assertIn('<button type="button" class="pub-link-placeholder" disabled><i class="fa-solid fa-file-pdf" aria-hidden="true"></i><span>PDF</span></button>', html)
+        self.assertIn('href="https://example.org/paper-video"', html)
+        self.assertNotIn("<span>Code</span>", html)
+        self.assertNotIn(" controls", html)
+
+    def test_empty_lists_render_status_messages(self):
+        self.write("contents/news.md", "")
+        build_site(self.root)
+        html = self.html()
+        self.assertIn('<p class="content-status">No news yet.</p>', html)
+        self.assertIn('<p class="content-status">No publications yet.</p>', html)
+        self.assertIn('<button type="button" class="tab is-active" data-filter="all"', html)
 
     def test_missing_or_empty_publication_directory_is_valid(self):
         build_site(self.root)

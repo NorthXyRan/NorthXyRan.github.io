@@ -1,6 +1,6 @@
 ## Pinned 📌
 
-I've been looking for some co-authors who share the same interests. If you are also interested in HCI or any other related fields, welcome to chat with me!
+I've been looking for some co-authors who share the same interests. If you are also interested in HCI or any other related fields, feel free to reach out!
 
 ## 2026-11-25
 
@@ -16,11 +16,11 @@ Graduated from SCUT! 🎉🎉🎉
 
 ## 2026-04-13
 
-Attended CHI26 in Barcelona! My First CHI!
+Attended CHI26 in Barcelona! My first CHI!
 
 ## 2026-01-16
 
-Congratulate! 🎉🎉🎉 Our paper "**Open-ended Structured Question Assessment with Human-LLM Collaboration**" is accepted by CHI 2026! It's my first paper and also my first-author paper accepted by a top-tier conference! Many thanks to Prof. Zikun Deng and all co-authors! Let's meet in Barcelona!
+Congratulations! 🎉🎉🎉 Our paper "**Open-ended Structured Question Assessment with Human-LLM Collaboration**" is accepted by CHI 2026! It's my first paper and also my first-author paper accepted by a top-tier conference! Many thanks to Prof. Zikun Deng and all co-authors! Let's meet in Barcelona!
 
 ## 2025-04-12
 

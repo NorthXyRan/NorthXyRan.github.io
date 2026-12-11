@@ -489,7 +489,6 @@ button:focus-visible {
   font-weight: var(--weight-medium);
   letter-spacing: -0.02em;
   text-align: left;
-  text-wrap: pretty;
 }
 
 .name-en {
@@ -562,7 +561,6 @@ section[id] {
 #misc p {
   margin: 0 0 1em;
   line-height: var(--leading-body);
-  text-wrap: pretty;
 }
 
 .bio-right p:last-child,
@@ -746,6 +744,16 @@ section[id] {
   cursor: default;
 }
 
+/* Rows and cards set display: grid, which would otherwise override [hidden]. */
+[hidden] {
+  display: none !important;
+}
+
+/* Before site.js paginates, show only the first page so the list never jumps. */
+.js .news-list:not(.is-paged) .news-row.is-later-page {
+  display: none;
+}
+
 .news-row {
   display: grid;
   grid-template-columns: var(--rail-width) minmax(0, 1fr);
@@ -762,7 +770,6 @@ section[id] {
 
 .news-text {
   min-width: 0;
-  text-wrap: pretty;
 }
 
 /* Markdown adds paragraph wrappers; keep the existing row and abstract spacing. */
@@ -911,7 +918,6 @@ section[id] {
   font-weight: var(--weight-semibold);
   line-height: 1.42;
   letter-spacing: -0.012em;
-  text-wrap: pretty;
   color: var(--accent-strong);
 }
 
@@ -1035,7 +1041,6 @@ html[data-theme="dark"] .venue-tag.tag-iui {
   margin-top: 10px;
   color: var(--text-soft);
   line-height: var(--leading-body);
-  text-wrap: pretty;
 }
 
 @media (max-width: 820px) {

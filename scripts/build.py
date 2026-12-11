@@ -16,7 +16,7 @@ from pathlib import Path
 import re
 import tempfile
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from markdown_it import MarkdownIt
 from markdown_it.common.utils import escapeHtml
@@ -29,6 +29,19 @@ class BuildError(ValueError):
 
 ROOT = Path(__file__).resolve().parents[1]
 SECTIONS = ("bio", "service", "miscellaneous")
+# Lists rendered into the page at build time, so crawlers and link previews see
+# them without running JavaScript. site.js only paginates and filters them.
+LIST_PLACEHOLDERS = ("news", "publication_filters", "publications")
+NEWS_PER_PAGE = 3  # keep in sync with newsPerPage in assets/js/site.js
+# Add resource types here; papers only need the matching front matter field.
+PUBLICATION_RESOURCES = (
+    ("pdf", "PDF", "fa-solid fa-file-pdf"),
+    ("video", "Video", "fa-solid fa-circle-play"),
+    ("code", "Code", "fa-brands fa-github"),
+    ("project", "Project", "fa-solid fa-globe"),
+    ("slides", "Slides", "fa-solid fa-file-powerpoint"),
+)
+VIDEO_EXTENSIONS = re.compile(r"\.(?:mp4|m4v|mov|webm|ogv|ogg)$", re.IGNORECASE)
 TEXT_FIELDS = (
     "venue", "venue_short", "venue_logo", "venue_url",
     "url", "teaser", "pdf", "video", "code", "project", "slides",
@@ -437,6 +450,146 @@ def _publications(directory: Path, authors_directory: dict[str, dict[str, Any]])
     return records
 
 
+def _attr(value: Any) -> str:
+    return escapeHtml(str(value))
+
+
+def _render_news(entries: list[dict[str, str]]) -> str:
+    if not entries:
+        return '<p class="content-status">No news yet.</p>'
+    rows = []
+    for index, entry in enumerate(entries):
+        later = " is-later-page" if index >= NEWS_PER_PAGE else ""
+        rows.append(
+            f'<article class="news-row{later}">'
+            f'<div class="news-date">{escapeHtml(entry["date"])}</div>'
+            f'<div class="news-text">{entry["text"]}</div>'
+            "</article>"
+        )
+    return "\n".join(rows)
+
+
+def _publication_categories(publication: dict[str, Any]) -> list[tuple[str, str]]:
+    keywords = publication.get("keywords", [])
+    if isinstance(keywords, str):
+        keywords = keywords.split(",")
+    categories: dict[str, str] = {}
+    for keyword in keywords:
+        label = keyword.strip()
+        if not label:
+            continue
+        # Prefix keeps user keywords distinct from the built-in "all" filter;
+        # percent-encoding keeps ids free of spaces for data-categories.
+        normalized = " ".join(label.lower().split())
+        categories.setdefault("keyword:" + quote(normalized, safe="-_.!~*'()"), label)
+    return list(categories.items())
+
+
+def _render_publication_filters(publications: list[dict[str, Any]]) -> str:
+    categories: dict[str, str] = {}
+    for publication in publications:
+        for category_id, label in _publication_categories(publication):
+            categories.setdefault(category_id, label)
+    filters = [("all", "All (by Year)")] + sorted(categories.items(), key=lambda item: item[1].casefold())
+    return "".join(
+        f'<button type="button" class="tab{" is-active" if category_id == "all" else ""}" '
+        f'data-filter="{_attr(category_id)}" aria-pressed="{"true" if category_id == "all" else "false"}" '
+        f'aria-controls="pub-list">{escapeHtml(label)}</button>'
+        for category_id, label in filters
+    )
+
+
+def _render_authors(authors: list[dict[str, Any]]) -> str:
+    rendered = []
+    for author in authors:
+        content = escapeHtml(author["name"])
+        if author.get("url"):
+            content = f'<a href="{_attr(author["url"])}" target="_blank" rel="noopener">{content}</a>'
+        if author.get("emphasis"):
+            content = f"<strong>{content}</strong>"
+        rendered.append(content)
+    return ", ".join(rendered)
+
+
+def _render_publication(publication: dict[str, Any], index: int) -> str:
+    title = escapeHtml(publication["title"])
+    teaser = publication.get("teaser", "")
+    media = ""
+    if teaser:
+        if VIDEO_EXTENSIONS.search(urlsplit(teaser).path):
+            media = (
+                f'<video class="pub-teaser" src="{_attr(teaser)}" aria-label="{title} teaser" '
+                'autoplay muted loop playsinline preload="metadata"></video>'
+            )
+        else:
+            media = f'<img src="{_attr(teaser)}" alt="{title}" loading="lazy" />'
+
+    heading = (
+        f'<a href="{_attr(publication["url"])}" target="_blank" rel="noopener">{title}</a>'
+        if publication.get("url") else title
+    )
+    venue = publication.get("venue", "")
+    venue_tag = ""
+    if venue:
+        short = publication.get("venue_short", "")
+        tag_class = "tag-" + "-".join(short.lower().split()) if short else "tag-default"
+        venue_tag = f'<span class="venue-tag {_attr(tag_class)}">{escapeHtml(venue)}</span>'
+
+    logo = ""
+    if publication.get("venue_logo"):
+        image = f'<img src="{_attr(publication["venue_logo"])}" alt="{_attr(venue + " logo")}" />'
+        if publication.get("venue_url"):
+            image = f'<a href="{_attr(publication["venue_url"])}" target="_blank" rel="noopener">{image}</a>'
+        logo = f'<div class="pub-header-logo"><div class="pub-logo-surface">{image}</div></div>'
+
+    links = []
+    for key, label, icon in PUBLICATION_RESOURCES:
+        href = publication.get(key)
+        content = f'<i class="{icon}" aria-hidden="true"></i><span>{label}</span>'
+        if href:
+            links.append(f'<a href="{_attr(href)}" target="_blank" rel="noopener">{content}</a>')
+        elif key == "pdf" and href == "":
+            links.append(f'<button type="button" class="pub-link-placeholder" disabled>{content}</button>')
+
+    abstract_id = f"pub-abstract-{index}"
+    abstract_html = publication.get("abstract_html", "")
+    toggle = abstract = ""
+    if abstract_html:
+        toggle = (
+            f'<button type="button" class="pub-abstract-toggle" aria-expanded="false" aria-controls="{abstract_id}">'
+            'Abstract <span class="pub-abstract-arrow" aria-hidden="true">▼</span></button>'
+        )
+        abstract = f'<div class="pub-abstract" id="{abstract_id}" hidden>{abstract_html}</div>'
+
+    categories = " ".join(category_id for category_id, _ in _publication_categories(publication))
+    return (
+        f'<article class="pub-card{"" if teaser else " pub-card--no-teaser"}" data-categories="{_attr(categories)}">'
+        f"{media}"
+        '<div class="pub-body">'
+        f'<h3 class="pub-title">{heading}</h3>'
+        f'<div class="pub-header{"" if logo else " pub-header--no-logo"}">'
+        '<div class="pub-header-main">'
+        f'<div class="pub-meta">{venue_tag}</div>'
+        f'<p class="pub-authors">{_render_authors(publication["authors"])}</p>'
+        "</div>"
+        f"{logo}"
+        "</div>"
+        '<div class="pub-links-row">'
+        f'<div class="pub-links">{"".join(links)}</div>'
+        f"{toggle}"
+        "</div>"
+        f"{abstract}"
+        "</div>"
+        "</article>"
+    )
+
+
+def _render_publications(publications: list[dict[str, Any]]) -> str:
+    if not publications:
+        return '<p class="content-status">No publications yet.</p>'
+    return "\n".join(_render_publication(publication, index) for index, publication in enumerate(publications))
+
+
 def _write_if_changed(path: Path, content: str) -> bool:
     if path.exists() and path.read_text(encoding="utf-8") == content:
         return False
@@ -464,22 +617,28 @@ def build_site(root: Path | str = ROOT) -> list[Path]:
     root = Path(root).resolve()
     template_path = root / "templates" / "index.html"
     template = _read(template_path)
-    rendered_sections = {}
-    for section in SECTIONS:
-        placeholder = "{{ " + section + " }}"
+    for name in (*SECTIONS, *LIST_PLACEHOLDERS):
+        placeholder = "{{ " + name + " }}"
         if template.count(placeholder) != 1:
             raise BuildError(f"{template_path}: expected exactly one {placeholder} placeholder")
-        rendered_sections[placeholder] = _markdown(
+    rendered = {
+        section: _markdown(
             bio=section == "bio",
             service=section == "service",
         ).render(
             _read(root / "contents" / f"{section}.md")
         ).strip()
-    # Replace in one pass: literal placeholder-like text in content is content.
-    html = re.sub(r"\{\{ (bio|service|miscellaneous) \}\}", lambda match: rendered_sections[match[0]], template)
+        for section in SECTIONS
+    }
     news = _news(root / "contents" / "news.md")
     authors_directory = _authors_directory(root / "contents" / "authors.yaml")
     publications = _publications(root / "contents" / "publications", authors_directory)
+    rendered["news"] = _render_news(news)
+    rendered["publication_filters"] = _render_publication_filters(publications)
+    rendered["publications"] = _render_publications(publications)
+    # Replace in one pass: literal placeholder-like text in content is content.
+    names = "|".join(re.escape(name) for name in rendered)
+    html = re.sub(r"\{\{ (" + names + r") \}\}", lambda match: rendered[match[1]], template)
     outputs = {
         root / "index.html": html,
         root / "data" / "news.json": json.dumps(news, ensure_ascii=False, indent=2) + "\n",
