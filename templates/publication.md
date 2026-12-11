@@ -2,18 +2,18 @@
 title: "Paper title"
 year: 2027
 authors:
-  - name: "Fengyan Lin"
-    emphasis: true
-  - name: "Coauthor Name"
-    url: "https://example.com/"
+  # Author URLs and self-emphasis are matched automatically from contents/authors.yaml
+  # (trailing markers like "*" or "†" are preserved on the paper and ignored when matching).
+  - "Fengyan Lin"
+  - "Coauthor Name*"
 venue: "Conference or journal name"
 venue_short: "Short name"
 venue_logo: ""
 venue_url: ""
-image: ""
+teaser: "" # Image or video URL
 keywords: "Education, HCI"
 url: ""
-pdf: ""
+pdf: "" # Leave empty for a disabled PDF button. Omit the field to hide it.
 video: ""
 code: ""
 project: ""

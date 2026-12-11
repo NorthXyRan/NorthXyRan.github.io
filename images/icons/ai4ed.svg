@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <!-- Warm berry-coral book cover -->
+  <path
+    d="M2.6 8.4C2.6 7.52 3.32 6.8 4.2 6.8H9.8C10.95 6.8 11.68 7.35 12 8.05C12.32 7.35 13.05 6.8 14.2 6.8H19.8C20.68 6.8 21.4 7.52 21.4 8.4V18.3C21.4 19.13 20.73 19.8 19.9 19.8H14.1C13.1 19.8 12.42 20.15 12 20.65C11.58 20.15 10.9 19.8 9.9 19.8H4.1C3.27 19.8 2.6 19.13 2.6 18.3V8.4Z"
+    fill="#DF6B5E"
+    stroke="#2D2E36"
+    stroke-width="1.5"
+    stroke-linejoin="round"
+  />
+  <!-- Left cream page -->
+  <path
+    d="M12 8.4C11.35 7.45 10.25 6.95 8.85 6.95H4.85C4.38 6.95 4 7.33 4 7.8V17.15C4 17.62 4.38 18 4.85 18H9.15C10.45 18 11.42 18.38 12 19.1V8.4Z"
+    fill="#FFFDF7"
+    stroke="#2D2E36"
+    stroke-width="1.4"
+    stroke-linejoin="round"
+  />
+  <!-- Right cream page -->
+  <path
+    d="M12 8.4C12.65 7.45 13.75 6.95 15.15 6.95H19.15C19.62 6.95 20 7.33 20 7.8V17.15C20 17.62 19.62 18 19.15 18H14.85C13.55 18 12.58 18.38 12 19.1V8.4Z"
+    fill="#FFF8EC"
+    stroke="#2D2E36"
+    stroke-width="1.4"
+    stroke-linejoin="round"
+  />
+  <!-- Cozy mini text lines on left page -->
+  <path
+    d="M6.2 10.4H9.6M6.2 13.1H9.1"
+    stroke="#B5A89A"
+    stroke-width="1.3"
+    stroke-linecap="round"
+  />
+  <!-- Cute coral bookmark ribbon on right page -->
+  <path
+    d="M15.4 7.1V13.3L16.75 12.25L18.1 13.3V7.1"
+    fill="#F28472"
+    stroke="#2D2E36"
+    stroke-width="1.15"
+    stroke-linejoin="round"
+  />
+  <!-- Twinkling golden AI 4-point sparkle floating above -->
+  <path
+    d="M15.8 0.9C16.08 2.75 16.75 3.42 18.6 3.7C16.75 3.98 16.08 4.65 15.8 6.5C15.52 4.65 14.85 3.98 13 3.7C14.85 3.42 15.52 2.75 15.8 0.9Z"
+    fill="#FFCA3A"
+    stroke="#8F5B10"
+    stroke-width="1.05"
+    stroke-linejoin="round"
+  />
+  <!-- Companion twinkle dot -->
+  <circle cx="9.2" cy="3.4" r="1.15" fill="#FFCA3A" stroke="#8F5B10" stroke-width="0.85" />
+</svg>

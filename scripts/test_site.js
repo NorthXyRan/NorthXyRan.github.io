@@ -130,7 +130,7 @@ test("generic venue cards keep logos/resources optional and escape metadata and 
   const view = page();
   view.publications([paper('Title <img src=x> & "quoted"', {
     venue: "CHI 2026", venue_short: "CHI", venue_logo: "/images/chi.png", venue_url: "https://chi.example.org/",
-    image: "/images/paper.png", pdf: '/pdf/paper.pdf?title="quoted"&page=1', code: "javascript:alert(1)",
+    teaser: "/images/paper.png", pdf: '/pdf/paper.pdf?title="quoted"&page=1', code: "javascript:alert(1)",
     url: "https://example.org/paper?q=a&b=c", abstract_html: "<p>Abstract with <strong>Markdown</strong>.</p>",
     authors: [{ name: "Ada <Example>", url: 'https://example.org/?q="Ada"&x=1', emphasis: true }],
   })]);
@@ -144,17 +144,42 @@ test("generic venue cards keep logos/resources optional and escape metadata and 
   assert.ok(html.includes("Title &lt;img src=x&gt; &amp; &quot;quoted&quot;"));
   assert.ok(html.includes("<strong>Markdown</strong>"));
   assert.ok(!html.includes("javascript:"));
-  assert.ok(!html.includes(">CODE<"));
-  assert.ok(!html.includes("pub-card--no-image"));
+  assert.ok(!html.includes(">Code<"));
+  assert.ok(!html.includes("pub-card--no-teaser"));
 
   view.publications([paper("Journal article", { venue: "Example Journal", venue_short: "EJ" })]);
   html = view.html("pub-list");
   assert.ok(html.includes("Example Journal"));
-  assert.ok(html.includes("pub-card--no-image"));
+  assert.ok(html.includes("pub-card--no-teaser"));
   assert.ok(html.includes("pub-header--no-logo"));
   assert.ok(!html.includes("pub-abstract-toggle"));
   assert.ok(!html.includes("<img"));
   assert.ok(!html.includes("<a "));
+  assert.ok(!html.includes("pub-link-placeholder"));
+});
+
+test("publication video teasers loop silently without a poster or playback controls", () => {
+  const view = page();
+  const publication = paper("Recorded demo", {
+    teaser: "/images/demo.MP4?quality=high&version=2",
+    video: "https://example.org/paper-video",
+  });
+  view.publications([publication]);
+  const html = view.html("pub-list");
+  assert.ok(html.includes('<video class="pub-teaser" src="/images/demo.MP4?quality=high&amp;version=2"'));
+  assert.doesNotMatch(html, /<video\b[^>]*\bposter=/);
+  assert.match(html, /autoplay muted loop playsinline/);
+  assert.doesNotMatch(html, /<video\b[^>]*\scontrols(?=[\s=>])/);
+  assert.match(html, /href="https:\/\/example\.org\/paper-video"/);
+});
+
+test("an explicitly empty PDF appears as a disabled button", () => {
+  const view = page();
+  view.publications([paper("Paper pending PDF", { pdf: "", video: "" })]);
+  const html = view.html("pub-list");
+  assert.match(html, /<button type="button" class="pub-link-placeholder" disabled>.*<span>PDF<\/span><\/button>/);
+  assert.doesNotMatch(html, /href=""/);
+  assert.doesNotMatch(html, /<span>Video<\/span>/);
 });
 
 test("news pagination retains keyboard focus and updates when the viewport changes", () => {

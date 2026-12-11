@@ -25,7 +25,16 @@
         document.documentElement.style.colorScheme = theme;
       })();
     </script>
-    <link rel="stylesheet" href="/assets/css/site.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&display=swap"
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500&text=%28%E6%9E%97%E4%B8%B0%E8%A1%8D%29&display=swap"
+    />
     <link
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
@@ -33,52 +42,87 @@
       crossorigin="anonymous"
       referrerpolicy="no-referrer"
     />
+    <link rel="stylesheet" href="/assets/css/site.css" />
   </head>
   <body>
-    <div class="page">
-      <header class="topbar">
-        <h1 class="name"><span class="name-en">Fengyan <span class="name-alias">(Daniel) Lin</span></span> <span class="name-cn" lang="zh-Hans">(林丰衍)</span></h1>
-        <div class="topbar-actions" aria-label="Page actions">
-          <button type="button" class="theme-btn icon-btn" aria-label="Toggle dark mode" aria-pressed="false">
-            <span class="theme-glyph" aria-hidden="true">
-              <i class="fa-regular fa-sun theme-icon theme-icon-sun"></i>
-              <i class="fa-regular fa-moon theme-icon theme-icon-moon"></i>
-            </span>
-          </button>
-          <button type="button" class="menu-btn icon-btn" aria-label="Open menu" aria-expanded="false" aria-controls="site-nav">
-            <span class="menu-glyph" aria-hidden="true">
-              <i class="fa-solid fa-bars menu-icon"></i>
-            </span>
-          </button>
+    <header class="topbar-chrome">
+      <div class="topbar-surface">
+        <div class="topbar-backdrop" aria-hidden="true">
+          <canvas class="topbar-snow"></canvas>
         </div>
-      </header>
 
-      <nav id="site-nav" class="mobile-nav" aria-label="Site navigation">
-        <ul class="mobile-nav-list">
-          <li><button type="button" class="mobile-nav-link is-top">Bio</button></li>
-          <li><a href="#education">Education</a></li>
-          <li><a href="#news">News</a></li>
-          <li><a href="#publications">Publications</a></li>
-          <li><a href="#service">Service</a></li>
-          <li><a href="#misc">Miscellaneous</a></li>
-        </ul>
-      </nav>
+        <a href="#top" class="chrome-brand is-top">Fengyan (Daniel) Lin</a>
 
-      <section id="bio" class="bio-grid section-gap">
+        <nav id="site-nav" class="site-nav" aria-label="Primary navigation">
+          <ul class="site-nav-list">
+            <li>
+              <a href="#top" class="nav-item is-top is-active" data-section="bio">
+                <i class="fa-solid fa-user nav-item-icon" aria-hidden="true"></i><span>BIO</span>
+              </a>
+            </li>
+            <li>
+              <a href="#education" class="nav-item" data-section="education">
+                <i class="fa-solid fa-graduation-cap nav-item-icon" aria-hidden="true"></i><span>EDUCATION</span>
+              </a>
+            </li>
+            <li>
+              <a href="#news" class="nav-item" data-section="news">
+                <i class="fa-solid fa-bullhorn nav-item-icon" aria-hidden="true"></i><span>NEWS</span>
+              </a>
+            </li>
+            <li>
+              <a href="#publications" class="nav-item" data-section="publications">
+                <i class="fa-solid fa-file-lines nav-item-icon" aria-hidden="true"></i><span>PUBLICATIONS</span>
+              </a>
+            </li>
+            <li>
+              <a href="#service" class="nav-item" data-section="service">
+                <i class="fa-solid fa-award nav-item-icon" aria-hidden="true"></i><span>SERVICE</span>
+              </a>
+            </li>
+            <li>
+              <a href="#misc" class="nav-item" data-section="misc">
+                <i class="fa-solid fa-feather-pointed nav-item-icon" aria-hidden="true"></i><span>MISC</span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+      </div>
+
+      <div class="topbar-actions" aria-label="Page actions">
+        <button type="button" class="theme-btn icon-btn" aria-label="Toggle dark mode" aria-pressed="false">
+          <span class="theme-glyph" aria-hidden="true">
+            <i class="fa-regular fa-sun theme-icon theme-icon-sun"></i>
+            <i class="fa-regular fa-moon theme-icon theme-icon-moon"></i>
+          </span>
+        </button>
+        <button type="button" class="menu-btn icon-btn" aria-label="Open menu" aria-expanded="false" aria-controls="site-nav">
+          <span class="menu-glyph" aria-hidden="true">
+            <i class="fa-solid fa-bars menu-icon menu-icon-bars"></i>
+            <i class="fa-solid fa-chevron-up menu-icon menu-icon-close"></i>
+          </span>
+        </button>
+      </div>
+    </header>
+
+    <main id="top" class="page">
+      <section id="bio" class="bio-grid">
+        <h1 class="name"><span class="name-en">Fengyan <span class="name-alias">(Daniel) Lin</span></span> <span class="name-cn" lang="zh-Hans">(林丰衍)</span></h1>
+
         <aside class="bio-left">
           <img class="avatar" src="/images/profile_2026.png" alt="Fengyan Lin" />
           <div class="icon-row">
-            <a href="https://hkust.edu.hk/" target="_blank" rel="noopener" title="School">
-              <i class="fa-solid fa-building-columns"></i>
+            <a href="https://hkust.edu.hk/" target="_blank" rel="noopener" title="School" aria-label="HKUST">
+              <i class="fa-solid fa-building-columns" aria-hidden="true"></i>
             </a>
-            <a href="https://scholar.google.com/citations?user=ujK_mmAAAAAJ&hl=en" target="_blank" rel="noopener" title="Google Scholar">
-              <i class="fa-solid fa-graduation-cap"></i>
+            <a href="https://scholar.google.com/citations?user=ujK_mmAAAAAJ&hl=en" target="_blank" rel="noopener" title="Google Scholar" aria-label="Google Scholar">
+              <i class="fa-solid fa-graduation-cap" aria-hidden="true"></i>
             </a>
-            <a href="mailto:fengyan.lin@connect.ust.hk" title="Email">
-              <i class="fa-solid fa-envelope"></i>
+            <a href="mailto:fengyan.lin@connect.ust.hk" title="Email" aria-label="Email">
+              <i class="fa-solid fa-envelope" aria-hidden="true"></i>
             </a>
-            <a href="/pdf/CV.pdf" target="_blank" rel="noopener" title="CV">
-              <i class="fa-solid fa-file-lines"></i>
+            <a href="/pdf/CV.pdf" target="_blank" rel="noopener" title="CV" aria-label="CV">
+              <i class="fa-solid fa-file-lines" aria-hidden="true"></i>
             </a>
           </div>
         </aside>
@@ -164,7 +208,7 @@
         </div>
         {{ miscellaneous }}
       </section>
-    </div>
+    </main>
 
     <script src="/assets/js/site.js"></script>
   </body>

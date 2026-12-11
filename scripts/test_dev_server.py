@@ -227,7 +227,15 @@ class LauncherTests(HTTPFixture):
         return dict(os.environ, PATH=f"{fakebin}:{os.environ['PATH']}", OPEN_LOG=str(directory / "opened.log"), PREVIEW_PORT=str(self.server.server_port), PIP_NO_INDEX="1")
 
     def run_launcher(self, directory, env):
-        return subprocess.run(["/bin/bash", str(directory / "preview.command")], cwd="/tmp", env=env, capture_output=True, text=True, timeout=5)
+        return subprocess.run(
+            ["/bin/bash", str(directory / "preview.command")],
+            cwd="/tmp",
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
 
     def test_existing_preview_is_reused_and_browser_opens_once(self):
         env = self.prepare_launcher(self.root)

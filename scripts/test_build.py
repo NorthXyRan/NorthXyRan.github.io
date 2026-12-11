@@ -40,12 +40,28 @@ class BuildTests(unittest.TestCase):
         return json.loads((self.root / "data" / name).read_text(encoding="utf-8"))
 
     def test_markdown_sections_preserve_hooks_and_escape_raw_html(self):
-        self.write("contents/bio.md", '[Advisor](https://example.org/ "advisor") and [Lab](HTTPS://EXAMPLE.ORG/lab).\n\n<script>alert(1)</script>\n\n[unsafe](javascript:alert(1))')
-        self.publication()
+        self.write("contents/bio.md", '[Advisor](https://example.org/ "advisor"), [Hong Kong University](https://hkust.edu.hk/ "hkust"), **Education (AI4Ed)**, **HCI**, and [Lab](HTTPS://EXAMPLE.ORG/lab).\n\n<script>alert(1)</script>\n\n[unsafe](javascript:alert(1))')
+        self.publication(body="My **abstract** on **Education (AI4Ed)**.")
         build_site(self.root)
         html = (self.root / "index.html").read_text()
         self.assertIn('class="blue-link" target="_blank" rel="noopener">Advisor</a>', html)
+        self.assertIn(
+            'class="school-link school-link-hkust" target="_blank" rel="noopener">'
+            '<span class="school-link-lead"><span class="school-link-icon" aria-hidden="true"></span>'
+            '<span class="school-link-text">Hong</span></span>'
+            '<span class="school-link-text"> Kong University</span></a>',
+            html,
+        )
+        self.assertIn(
+            '<strong class="domain-badge domain-badge-ai4ed">'
+            '<span class="domain-badge-icon" aria-hidden="true"></span>Education '
+            '<span class="domain-badge-code">(AI4Ed)</span>'
+            '</strong>',
+            html,
+        )
+        self.assertIn("<strong>HCI</strong>", html)
         self.assertNotIn('title="advisor"', html)
+        self.assertNotIn('title="hkust"', html)
         self.assertIn('<a href="HTTPS://EXAMPLE.ORG/lab" target="_blank" rel="noopener">Lab</a>', html)
         self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', html)
         self.assertNotIn('<script>', html)
@@ -53,7 +69,10 @@ class BuildTests(unittest.TestCase):
         self.assertIn('<h3 class="service-heading"><span class="section-marker" aria-hidden="true">##</span> Reviewer</h3>', html)
         self.assertIn('<p class="service-venue">ACM CHI 2027</p>', html)
         self.assertIn('<p>I play <em>piano</em>.</p>', html)
-        self.assertIn('<p>My <strong>abstract</strong>.</p>', self.read_json("publications.json")[0]["abstract_html"])
+        self.assertEqual(
+            self.read_json("publications.json")[0]["abstract_html"],
+            "<p>My <strong>abstract</strong> on <strong>Education (AI4Ed)</strong>.</p>",
+        )
 
     def test_placeholder_text_in_content_is_not_replaced(self):
         self.write("contents/bio.md", "Literal {{ service }}")
@@ -138,13 +157,14 @@ class BuildTests(unittest.TestCase):
             ({"year": 2026.5}, "year"),
             ({"year": 5}, "year"),
             ({"authors": []}, "authors"),
-            ({"authors": ["Ada"]}, "authors[0]"),
+            ({"authors": [123]}, "authors[0]"),
+            ({"authors": ["   "]}, "authors[0]"),
             ({"authors": [{"name": ""}]}, "authors[0].name"),
             ({"authors": [{"name": "Ada", "emphasis": "yes"}]}, "emphasis"),
             ({"keywords": ["HCI", 5]}, "keywords[1]"),
             ({"keywords": False}, "keywords"),
             ({"pdf": ["paper.pdf"]}, "pdf"),
-            ({"image": None}, "image"),
+            ({"teaser": None}, "teaser"),
             ({"order": 1}, "unknown publication field(s): order"),
             ({"url": "javascript:alert(1)"}, "url"),
             ({"venue": "CHI", "venu": "CHI"}, "venu"),
@@ -213,6 +233,63 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(build_site(self.root), [self.root / "index.html"])
         for path in changed[1:]:
             self.assertEqual(path.stat().st_mtime_ns, mtimes[path])
+
+    def test_authors_directory_auto_links_strips_role_markers_and_allows_overrides(self):
+        self.write(
+            "contents/authors.yaml",
+            'Fengyan Lin:\n  emphasis: true\nYong Wang: "https://yong-wang.org/"\n',
+        )
+        self.publication(
+            "iui.md",
+            title="Corresponding paper",
+            year=2027,
+            authors=["Fengyan Lin†", "Unlisted Coauthor", "Yong Wang*"],
+        )
+        self.publication(
+            "chi.md",
+            title="Coauthor paper",
+            year=2026,
+            authors=[
+                "Fengyan Lin",
+                "Yong Wang",
+                {"name": "Yong Wang*", "url": "https://override.example.org/"},
+            ],
+        )
+        build_site(self.root)
+        first, second = self.read_json("publications.json")
+        self.assertEqual(
+            first["authors"],
+            [
+                {"name": "Fengyan Lin†", "emphasis": True},
+                {"name": "Unlisted Coauthor"},
+                {"name": "Yong Wang*", "url": "https://yong-wang.org/"},
+            ],
+        )
+        self.assertEqual(
+            second["authors"],
+            [
+                {"name": "Fengyan Lin", "emphasis": True},
+                {"name": "Yong Wang", "url": "https://yong-wang.org/"},
+                {"name": "Yong Wang*", "url": "https://override.example.org/"},
+            ],
+        )
+
+    def test_invalid_authors_directory_is_rejected(self):
+        self.publication()
+        for source, expected in [
+            ("- not a mapping\n", "map author names"),
+            ('Yong Wang*: "https://yong-wang.org/"\n', "role markers"),
+            ('Yong Wang: "javascript:alert(1)"\n', "Yong Wang.url"),
+            ('Fengyan Lin:\n  emphasis: "yes"\n', "Fengyan Lin.emphasis"),
+            ('Fengyan Lin:\n  unknown: true\n', "unknown Fengyan Lin field"),
+            ('Yong Wang: "https://a.example.org/"\n"Yong  Wang": "https://b.example.org/"\n', "duplicate author"),
+        ]:
+            with self.subTest(source=source):
+                path = self.write("contents/authors.yaml", source)
+                with self.assertRaises(BuildError) as error:
+                    build_site(self.root)
+                self.assertIn(str(path), str(error.exception))
+                self.assertIn(expected, str(error.exception))
 
     def test_bad_template_does_not_produce_outputs(self):
         self.write("templates/index.html", "{{ bio }} {{ service }} {{ bio }}")

@@ -1,0 +1,16 @@
+# Central author directory.
+# In contents/publications/*.md, list plain author names (e.g. "Fengyan Lin" or "Fengyan Lin*");
+# trailing role markers (*, †, ‡) are ignored when matching here so the same author entry
+# works whether they are corresponding/co-first author or a regular co-author.
+
+Fengyan Lin:
+  emphasis: true
+
+Black Sun: "https://blackthompson.github.io/"
+Sehi L'Yi: "https://sehilyi.com/"
+Sizhe Cheng: "https://sparky579.github.io/"
+Yanna Lin: "https://yannahhh.github.io/"
+Yi Cai: "https://www2.scut.edu.cn/sse/2018/0615/c16788a270751/page.htm"
+Yong Wang: "https://yong-wang.org/"
+Zhilan Zhou: "https://www.zhilanz.com/"
+Zikun Deng: "https://zkdeng.org/"

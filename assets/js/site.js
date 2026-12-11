@@ -10,10 +10,10 @@ const THEME_KEY = "nx_theme";
 // Add resource types here; papers only need the matching front matter field.
 const PUBLICATION_RESOURCES = [
   { key: "pdf", label: "PDF", icon: "fa-solid fa-file-pdf" },
-  { key: "video", label: "VIDEO", icon: "fa-solid fa-circle-play" },
-  { key: "code", label: "CODE", icon: "fa-brands fa-github" },
-  { key: "project", label: "PROJECT", icon: "fa-solid fa-globe" },
-  { key: "slides", label: "SLIDES", icon: "fa-solid fa-file-powerpoint" },
+  { key: "video", label: "Video", icon: "fa-solid fa-circle-play" },
+  { key: "code", label: "Code", icon: "fa-brands fa-github" },
+  { key: "project", label: "Project", icon: "fa-solid fa-globe" },
+  { key: "slides", label: "Slides", icon: "fa-solid fa-file-powerpoint" },
 ];
 
 function escapeHtml(value) {
@@ -49,7 +49,7 @@ function normalizePublication(p) {
     venue: p.venue || "",
     venueShort: p.venue_short || "",
     authors: Array.isArray(p.authors) ? p.authors : [],
-    image: resourceUrl(p.image),
+    teaser: resourceUrl(p.teaser),
     url: resourceUrl(p.url),
     abstractHtml: p.abstract_html || "",
     venueLogo: resourceUrl(p.venue_logo),
@@ -59,7 +59,7 @@ function normalizePublication(p) {
     resources: PUBLICATION_RESOURCES.map((resource) => ({
       ...resource,
       href: resourceUrl(p[resource.key]),
-    })).filter((resource) => resource.href),
+    })).filter(({ key, href }) => href || (key === "pdf" && p.pdf === "")),
   };
 }
 
@@ -74,11 +74,42 @@ function renderAuthors(authors) {
 }
 
 function renderPublicationLinks(resources) {
-  return resources.map(({ href, label, icon }) => `
-    <a href="${escapeHtml(href)}" target="_blank" rel="noopener">
-      <i class="${icon}" aria-hidden="true"></i><span>${label}</span>
-    </a>
-  `).join("");
+  return resources.map(({ href, label, icon }) => {
+    const content = `<i class="${icon}" aria-hidden="true"></i><span>${label}</span>`;
+    return href
+      ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener">${content}</a>`
+      : `<button type="button" class="pub-link-placeholder" disabled>${content}</button>`;
+  }).join("");
+}
+
+function renderPublicationMedia(publication) {
+  if (!publication.teaser) return "";
+
+  const src = escapeHtml(publication.teaser);
+  const title = escapeHtml(publication.title);
+  const { pathname } = new URL(publication.teaser, window.location.href);
+  if (!/\.(?:mp4|m4v|mov|webm|ogv|ogg)$/i.test(pathname)) {
+    return `<img src="${src}" alt="${title}" loading="lazy" />`;
+  }
+
+  return `<video class="pub-teaser" src="${src}" aria-label="${title} teaser"
+    autoplay muted loop playsinline preload="metadata"></video>`;
+}
+
+function onMediaChange(mq, handler) {
+  if (!mq) return;
+  if (typeof mq.addEventListener === "function") mq.addEventListener("change", handler);
+  else if (typeof mq.addListener === "function") mq.addListener(handler);
+}
+
+function prefersReducedMotion() {
+  return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+}
+
+function emitTopbarStateChange() {
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof Event === "function") {
+    window.dispatchEvent(new Event("topbarstatechange"));
+  }
 }
 
 function getStoredTheme() {
@@ -125,75 +156,58 @@ function setupThemeToggle() {
   });
 
   // Follow system changes only when user hasn't set an explicit preference.
-  const mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
-  if (!mq) return;
-  const onChange = () => {
-    if (getStoredTheme() !== null) return;
-    applyTheme(getSystemTheme());
-  };
-  if (typeof mq.addEventListener === "function") mq.addEventListener("change", onChange);
-  else if (typeof mq.addListener === "function") mq.addListener(onChange);
+  onMediaChange(window.matchMedia?.("(prefers-color-scheme: dark)"), () => {
+    if (getStoredTheme() === null) applyTheme(getSystemTheme());
+  });
 }
 
 function setupMenuNav() {
-  const nav = document.querySelector(".mobile-nav");
+  const chrome = document.querySelector(".topbar-chrome");
+  const nav = document.querySelector(".site-nav");
   const btn = document.querySelector(".menu-btn");
   if (!nav || !btn) return;
 
-  function openNav() {
-    nav.classList.add("is-open");
-    btn.classList.add("is-open");
-    btn.setAttribute("aria-expanded", "true");
-    btn.setAttribute("aria-label", "Close menu");
+  function setMenuOpen(open) {
+    const isOpen = nav.classList.contains("is-open");
+    if (open === isOpen) return;
+    nav.classList.toggle("is-open", open);
+    btn.classList.toggle("is-open", open);
+    chrome?.classList.toggle("is-menu-open", open);
+    btn.setAttribute("aria-expanded", String(open));
+    btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    emitTopbarStateChange();
   }
 
-  function closeNav() {
-    nav.classList.remove("is-open");
-    btn.classList.remove("is-open");
-    btn.setAttribute("aria-expanded", "false");
-    btn.setAttribute("aria-label", "Open menu");
-  }
+  const mobileViewport = window.matchMedia?.("(max-width: 820px)");
+  onMediaChange(mobileViewport, () => {
+    if (!mobileViewport.matches) setMenuOpen(false);
+  });
 
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (nav.classList.contains("is-open")) {
-      closeNav();
-    } else {
-      openNav();
-    }
+    setMenuOpen(!nav.classList.contains("is-open"));
   });
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && nav.classList.contains("is-open")) {
-      closeNav();
+      setMenuOpen(false);
       btn.focus();
     }
   });
 
-  nav.addEventListener("click", (e) => {
+  document.addEventListener("click", (e) => {
     const target = e.target;
     if (!(target instanceof HTMLElement)) return;
 
-    // Bio：只关闭目录并回到页面顶部，不跳锚点
-    if (target.classList.contains("mobile-nav-link") && target.classList.contains("is-top")) {
+    if (target.closest(".is-top")) {
       e.preventDefault();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      closeNav();
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      setMenuOpen(false);
       return;
     }
 
-    // 其它导航项：按默认锚点跳转，并关闭目录
-    if (target.tagName === "A") {
-      closeNav();
-    }
-  });
-
-  document.addEventListener("click", (e) => {
-    if (!nav.classList.contains("is-open")) return;
-    const target = e.target;
-    if (!(target instanceof HTMLElement)) return;
-    if (!target.closest(".mobile-nav") && !target.closest(".menu-btn") && !target.closest(".theme-btn")) {
-      closeNav();
+    if (nav.classList.contains("is-open") && (target.closest(".site-nav a") || !target.closest(".topbar-chrome"))) {
+      setMenuOpen(false);
     }
   });
 }
@@ -218,22 +232,13 @@ function updatePager() {
 
   pager.style.display = "flex";
 
+  // Show a sliding 2-page window on mobile to keep the header row compact.
+  const start = isMobile ? Math.min(newsPage, Math.max(1, maxPage - 1)) : 1;
+  const end = isMobile ? Math.min(maxPage, start + 1) : maxPage;
   let pagesHtml = "";
-
-  if (isMobile) {
-    // 在移动端最多只显示两个页码，如：
-    // 当前在第 1 页：1, 2
-    // 当前在第 2 页：2, 3
-    // 当前在第 3 页：3, 4 ...
-    const start = Math.min(newsPage, Math.max(1, maxPage - 1));
-    const end = Math.min(maxPage, start + 1);
-    for (let i = start; i <= end; i += 1) {
-      pagesHtml += `<button class="pager-num${i === newsPage ? " is-active" : ""}" data-news-page="${i}" aria-label="News page ${i}"${i === newsPage ? ' aria-current="page"' : ""}>${i}</button>`;
-    }
-  } else {
-    for (let i = 1; i <= maxPage; i += 1) {
-      pagesHtml += `<button class="pager-num${i === newsPage ? " is-active" : ""}" data-news-page="${i}" aria-label="News page ${i}"${i === newsPage ? ' aria-current="page"' : ""}>${i}</button>`;
-    }
+  for (let i = start; i <= end; i += 1) {
+    const active = i === newsPage;
+    pagesHtml += `<button class="pager-num${active ? " is-active" : ""}" data-news-page="${i}" aria-label="News page ${i}"${active ? ' aria-current="page"' : ""}>${i}</button>`;
   }
 
   pager.innerHTML = `
@@ -250,10 +255,7 @@ function updatePager() {
 }
 
 function setupNewsPager() {
-  const viewport = window.matchMedia?.("(max-width: 820px)");
-  if (!viewport) return;
-  if (typeof viewport.addEventListener === "function") viewport.addEventListener("change", updatePager);
-  else if (typeof viewport.addListener === "function") viewport.addListener(updatePager);
+  onMediaChange(window.matchMedia?.("(max-width: 820px)"), updatePager);
 }
 
 function renderNews() {
@@ -330,8 +332,8 @@ function renderPubs() {
   box.innerHTML = data
     .map(
       (p, idx) => `
-      <article class="pub-card${p.image ? "" : " pub-card--no-image"}">
-        ${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" loading="lazy" />` : ""}
+      <article class="pub-card${p.teaser ? "" : " pub-card--no-teaser"}">
+        ${renderPublicationMedia(p)}
         <div class="pub-body">
           <h3 class="pub-title">
             ${
@@ -391,44 +393,52 @@ function renderPubs() {
     `
     )
     .join("") || '<p class="content-status">No publications yet.</p>';
+  syncReducedMotionVideos();
 }
 
 document.addEventListener("click", (e) => {
   const target = e.target;
   if (!(target instanceof HTMLElement)) return;
 
-  if (target.matches(".pager-num")) {
-    newsPage = Number(target.dataset.newsPage) || 1;
+  const pageNumBtn = target.closest(".pager-num");
+  if (pageNumBtn && !pageNumBtn.disabled) {
+    newsPage = Number(pageNumBtn.dataset.newsPage) || 1;
     renderNews();
+    return;
   }
 
-  if (target.matches('[data-news-page="prev"]')) {
+  const prevBtn = target.closest('[data-news-page="prev"]');
+  if (prevBtn && !prevBtn.disabled) {
     newsPage = Math.max(1, newsPage - 1);
     renderNews();
+    return;
   }
 
-  if (target.matches('[data-news-page="next"]')) {
+  const nextBtn = target.closest('[data-news-page="next"]');
+  if (nextBtn && !nextBtn.disabled) {
     const maxPage = Math.max(1, Math.ceil(NEWS.length / newsPerPage));
     newsPage = Math.min(maxPage, newsPage + 1);
     renderNews();
+    return;
   }
 
-  if (target.closest(".pub-abstract-toggle")) {
-    const btn = target.closest(".pub-abstract-toggle");
-    const box = document.getElementById(btn.getAttribute("aria-controls"));
+  const abstractBtn = target.closest(".pub-abstract-toggle");
+  if (abstractBtn) {
+    const box = document.getElementById(abstractBtn.getAttribute("aria-controls"));
     if (box) {
       const isOpen = box.hidden;
       box.hidden = !isOpen;
-      btn.setAttribute("aria-expanded", String(isOpen));
-      btn.classList.toggle("is-open", isOpen);
+      abstractBtn.setAttribute("aria-expanded", String(isOpen));
+      abstractBtn.classList.toggle("is-open", isOpen);
     }
     return;
   }
 
-  if (target.matches(".tab")) {
-    currentFilter = target.dataset.filter || "all";
+  const tabBtn = target.closest(".tab");
+  if (tabBtn) {
+    currentFilter = tabBtn.dataset.filter || "all";
     document.querySelectorAll(".tab").forEach((tab) => {
-      const isActive = tab === target;
+      const isActive = tab === tabBtn;
       tab.classList.toggle("is-active", isActive);
       tab.setAttribute("aria-pressed", String(isActive));
     });
@@ -436,9 +446,253 @@ document.addEventListener("click", (e) => {
   }
 });
 
+function setupScrollChrome() {
+  if (typeof window === "undefined" || typeof window.addEventListener !== "function") return () => {};
+  const root = document.documentElement;
+  const title = document.querySelector(".name");
+  const navItems = Array.from(document.querySelectorAll?.(".nav-item[data-section]") || []);
+  const sectionIds = Array.from(new Set(navItems.map((item) => item.dataset.section).filter(Boolean)));
+  const sectionEls = sectionIds
+    .map((id) => [id, document.getElementById(id)])
+    .filter(([, el]) => Boolean(el));
+  const mobileMq = window.matchMedia?.("(max-width: 820px)");
+
+  let lastActiveId = "";
+  let lastPastTitle = null;
+  let scrollRaf = 0;
+
+  function setActiveSection(activeId) {
+    if (activeId === lastActiveId) return;
+    lastActiveId = activeId;
+    navItems.forEach((item) => {
+      const isMatch = item.dataset.section === activeId;
+      item.classList.toggle("is-active", isMatch);
+      if (isMatch) item.setAttribute("aria-current", "true");
+      else item.removeAttribute("aria-current");
+    });
+  }
+
+  function syncScrollState() {
+    scrollRaf = 0;
+    const y = window.scrollY || window.pageYOffset || 0;
+    const barBottom = mobileMq?.matches ? 56 : 64;
+    const triggerLine = barBottom + Math.min(140, (window.innerHeight || 800) * 0.22);
+    const titleBottom = title ? title.getBoundingClientRect().bottom : 0;
+    const isPastTitle = titleBottom <= 16;
+
+    if (isPastTitle !== lastPastTitle) {
+      lastPastTitle = isPastTitle;
+      root.classList.toggle("is-past-title", isPastTitle);
+      emitTopbarStateChange();
+    }
+
+    const atBottom =
+      window.innerHeight + y >= (document.documentElement.scrollHeight || 0) - 8;
+    let current = sectionEls[0]?.[0] || "bio";
+    if (atBottom && sectionEls.length) {
+      current = sectionEls[sectionEls.length - 1][0];
+    } else if (y > 32) {
+      for (let i = 0; i < sectionEls.length; i += 1) {
+        const [id, el] = sectionEls[i];
+        if (el.getBoundingClientRect().top <= triggerLine) {
+          current = id;
+        }
+      }
+    }
+    setActiveSection(current);
+  }
+
+  function scheduleSync() {
+    if (scrollRaf) return;
+    if (typeof window.requestAnimationFrame === "function") {
+      scrollRaf = window.requestAnimationFrame(syncScrollState);
+    } else {
+      syncScrollState();
+    }
+  }
+
+  navItems.forEach((item) => {
+    item.addEventListener("click", () => {
+      if (item.dataset.section) setActiveSection(item.dataset.section);
+    });
+  });
+
+  syncScrollState();
+  window.addEventListener("scroll", scheduleSync, { passive: true });
+  window.addEventListener("resize", scheduleSync, { passive: true });
+  return scheduleSync;
+}
+
+function syncReducedMotionVideos() {
+  if (!prefersReducedMotion()) return;
+  document.querySelectorAll?.("video.pub-teaser").forEach((video) => {
+    video.autoplay = false;
+    video.pause?.();
+  });
+}
+
+function setupTopbarSnow() {
+  if (typeof window === "undefined" || typeof document.createElement !== "function") return;
+  const chrome = document.querySelector(".topbar-chrome");
+  const backdrop = document.querySelector(".topbar-backdrop") || chrome;
+  const canvas = document.querySelector(".topbar-snow");
+  if (!chrome || !backdrop || !canvas || typeof canvas.getContext !== "function") return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  // Pre-render a soft-edged circular snow sprite once for crisp, zero-cost drawing.
+  const sprite = document.createElement("canvas");
+  sprite.width = 32;
+  sprite.height = 32;
+  const sctx = sprite.getContext("2d");
+  if (sctx) {
+    const grad = sctx.createRadialGradient(16, 16, 2, 16, 16, 15);
+    grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+    grad.addColorStop(0.55, "rgba(255, 255, 255, 0.88)");
+    grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 32, 32);
+  }
+
+  document.documentElement.classList.add("has-snow-canvas");
+
+  const mobileMq = window.matchMedia?.("(max-width: 820px)");
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+  let flakes = [];
+  let rafId = 0;
+  let lastTime = 0;
+
+  function makeFlake(randomY = true) {
+    const depth = Math.random(); // 0 = far, 1 = near
+    return {
+      x: Math.random() * Math.max(width, 320),
+      y: randomY ? Math.random() * Math.max(height, 320) : -8 - Math.random() * 24,
+      r: 1.2 + depth * 2.6,
+      alpha: 0.28 + depth * 0.62,
+      vy: 14 + depth * 28,
+      vx: 4 + (depth - 0.3) * 10,
+      swayAmp: 6 + depth * 12,
+      swayFreq: 0.9 + Math.random() * 1.4,
+      phase: Math.random() * Math.PI * 2,
+    };
+  }
+
+  function renderFrame(timeSec, dt) {
+    if (!width || !height) return;
+    const fieldH = Math.max(height, 260);
+    ctx.clearRect(0, 0, width, height);
+    for (let i = 0; i < flakes.length; i += 1) {
+      const f = flakes[i];
+      if (dt > 0) {
+        f.y += f.vy * dt;
+        f.x += (f.vx + Math.sin(timeSec * f.swayFreq + f.phase) * f.swayAmp) * dt;
+        if (f.y - f.r > fieldH) {
+          f.y = -f.r - Math.random() * 12;
+          f.x = Math.random() * width;
+        }
+        if (f.x - f.r > width) f.x = -f.r;
+        else if (f.x + f.r < 0) f.x = width + f.r;
+      }
+      if (f.y + f.r < 0 || f.y - f.r > height) continue;
+      ctx.globalAlpha = f.alpha;
+      const size = f.r * 2.3;
+      ctx.drawImage(sprite, f.x - size / 2, f.y - size / 2, size, size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function syncCanvasSize() {
+    // Use untransformed layout dimensions so CSS transform animations never trigger canvas reallocation.
+    const nextW = Math.max(1, Math.round(backdrop.offsetWidth || backdrop.getBoundingClientRect().width));
+    const nextH = Math.max(1, Math.round(backdrop.offsetHeight || backdrop.getBoundingClientRect().height));
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (nextW === width && nextH === height && nextDpr === dpr) return;
+
+    const prevW = width;
+    const prevH = height;
+    width = nextW;
+    height = nextH;
+    dpr = nextDpr;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    if (prevW > 0 && prevH > 0 && (prevW !== width || prevH !== height)) {
+      const prevFieldH = Math.max(prevH, 260);
+      const nextFieldH = Math.max(height, 260);
+      for (let i = 0; i < flakes.length; i += 1) {
+        flakes[i].x = (flakes[i].x / prevW) * width;
+        flakes[i].y = (flakes[i].y / prevFieldH) * nextFieldH;
+      }
+    }
+
+    const fieldH = Math.max(height, 260);
+    const targetCount = Math.max(58, Math.min(130, Math.round((width * fieldH) / 3600)));
+    while (flakes.length < targetCount) flakes.push(makeFlake(true));
+    if (flakes.length > targetCount) flakes.length = targetCount;
+
+    // Paint immediately after bitmap allocation so the canvas is never blank for even a single frame.
+    const nowSec = (window.performance?.now?.() || 0) / 1000;
+    renderFrame(nowSec, 0);
+  }
+
+  function isBackdropVisible() {
+    return (
+      document.documentElement.classList.contains("is-past-title") ||
+      chrome.classList.contains("is-menu-open")
+    );
+  }
+
+  function tick(now) {
+    const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
+    lastTime = now;
+    renderFrame(now / 1000, dt);
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  function updateLoopState() {
+    syncCanvasSize();
+    const shouldAnimate = !document.hidden && !reducedMotion?.matches && isBackdropVisible();
+    if (!shouldAnimate) {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      lastTime = 0;
+      return;
+    }
+    if (!rafId) {
+      lastTime = 0;
+      rafId = window.requestAnimationFrame(tick);
+    }
+  }
+
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => {
+      syncCanvasSize();
+    }).observe(backdrop);
+  } else {
+    window.addEventListener("resize", syncCanvasSize, { passive: true });
+  }
+
+  window.addEventListener("topbarstatechange", updateLoopState);
+  document.addEventListener("visibilitychange", updateLoopState);
+  onMediaChange(reducedMotion, updateLoopState);
+  onMediaChange(mobileMq, updateLoopState);
+
+  updateLoopState();
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   setupThemeToggle();
   setupMenuNav();
+  const resyncScrollChrome = setupScrollChrome();
+  setupTopbarSnow();
   setupNewsPager();
   await Promise.all([loadNewsFromJson(), loadPubsFromJson()]);
+  resyncScrollChrome();
 });

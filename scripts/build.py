@@ -19,6 +19,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from markdown_it import MarkdownIt
+from markdown_it.common.utils import escapeHtml
 import yaml
 
 
@@ -30,11 +31,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SECTIONS = ("bio", "service", "miscellaneous")
 TEXT_FIELDS = (
     "venue", "venue_short", "venue_logo", "venue_url",
-    "url", "image", "pdf", "video", "code", "project", "slides",
+    "url", "teaser", "pdf", "video", "code", "project", "slides",
 )
 URL_FIELDS = {
     "venue_logo", "venue_url",
-    "url", "image", "pdf", "video", "code", "project", "slides",
+    "url", "teaser", "pdf", "video", "code", "project", "slides",
 }
 PUBLICATION_FIELDS = {"title", "year", "authors", "keywords", *TEXT_FIELDS}
 
@@ -46,21 +47,110 @@ def _read(path: Path) -> str:
         raise BuildError(f"{path}: could not read file: {exc}") from exc
 
 
-def _markdown(*, service: bool = False) -> MarkdownIt:
+SCHOOL_LINK_CLASSES = {
+    "hkust": "school-link school-link-hkust",
+    "scut": "school-link school-link-scut",
+}
+BIO_DOMAIN_BADGES = {
+    "Education (AI4Ed)": "ai4ed",
+    "Scientific Discovery (AI4Sci)": "ai4sci",
+}
+
+
+def _markdown(*, bio: bool = False, service: bool = False) -> MarkdownIt:
     md = MarkdownIt("commonmark", {"html": False})
+    school_links: list[str | None] = []
 
     def link_open(tokens, index, options, env):
         token = tokens[index]
-        if token.attrGet("title") == "advisor":
+        title = token.attrGet("title")
+        is_school = title in SCHOOL_LINK_CLASSES
+        if title == "advisor":
             token.attrSet("class", "blue-link")
+            token.attrs.pop("title", None)
+        elif is_school:
+            token.attrSet("class", SCHOOL_LINK_CLASSES[title])
             token.attrs.pop("title", None)
         href = token.attrGet("href") or ""
         if href.lower().startswith(("http://", "https://", "//")):
             token.attrSet("target", "_blank")
             token.attrSet("rel", "noopener")
-        return md.renderer.renderToken(tokens, index, options, env)
+        school_links.append("lead_open" if is_school else None)
+        rendered = md.renderer.renderToken(tokens, index, options, env)
+        if is_school:
+            return (
+                rendered
+                + '<span class="school-link-lead">'
+                + '<span class="school-link-icon" aria-hidden="true"></span>'
+                + '<span class="school-link-text">'
+            )
+        return rendered
+
+    def text(tokens, index, options, env):
+        content = tokens[index].content
+        if school_links and school_links[-1] == "lead_open":
+            first, sep, rest = content.partition(" ")
+            if sep:
+                school_links[-1] = "body_open"
+                return (
+                    escapeHtml(first)
+                    + '</span></span><span class="school-link-text">'
+                    + sep
+                    + escapeHtml(rest)
+                )
+        return escapeHtml(content)
+
+    def link_close(tokens, index, options, env):
+        rendered = md.renderer.renderToken(tokens, index, options, env)
+        state = school_links.pop() if school_links else None
+        if state == "lead_open":
+            return "</span></span>" + rendered
+        if state == "body_open":
+            return "</span>" + rendered
+        return rendered
 
     md.renderer.rules["link_open"] = link_open
+    md.renderer.rules["text"] = text
+    md.renderer.rules["link_close"] = link_close
+
+    if bio:
+        badge_close_index: int | None = None
+
+        def strong_open(tokens, index, options, env):
+            nonlocal badge_close_index
+            if (
+                index + 2 < len(tokens)
+                and tokens[index + 1].type == "text"
+                and tokens[index + 2].type == "strong_close"
+                and tokens[index + 1].content in BIO_DOMAIN_BADGES
+            ):
+                badge_close_index = index + 2
+                slug = BIO_DOMAIN_BADGES[tokens[index + 1].content]
+                return f'<strong class="domain-badge domain-badge-{slug}">'
+            return md.renderer.renderToken(tokens, index, options, env)
+
+        bio_text_base = md.renderer.rules["text"]
+
+        def bio_text(tokens, index, options, env):
+            if badge_close_index is not None and index == badge_close_index - 1:
+                label, sep, code = tokens[index].content.rpartition(" (")
+                code_html = f' <span class="domain-badge-code">({escapeHtml(code)}</span>' if sep else ""
+                return (
+                    '<span class="domain-badge-icon" aria-hidden="true"></span>'
+                    f"{escapeHtml(label or tokens[index].content)}{code_html}"
+                )
+            return bio_text_base(tokens, index, options, env)
+
+        def strong_close(tokens, index, options, env):
+            nonlocal badge_close_index
+            if index == badge_close_index:
+                badge_close_index = None
+                return "</strong>"
+            return md.renderer.renderToken(tokens, index, options, env)
+
+        md.renderer.rules["strong_open"] = strong_open
+        md.renderer.rules["text"] = bio_text
+        md.renderer.rules["strong_close"] = strong_close
 
     if service:
         def heading_open(tokens, index, options, env):
@@ -201,7 +291,104 @@ def _url(value: str, path: Path, field: str) -> str:
     return value
 
 
-def _publication(path: Path) -> dict[str, Any]:
+def _normalize_author_key(name: str) -> str:
+    return " ".join(name.split())
+
+
+def _canonical_author_key(name: str) -> str:
+    normalized = _normalize_author_key(name)
+    stripped = re.sub(r"[\s*†‡]+$", "", normalized)
+    return stripped or normalized
+
+
+def _authors_directory(path: Path) -> dict[str, dict[str, Any]]:
+    if not path.exists():
+        return {}
+    source = _read(path)
+    if not source.strip():
+        return {}
+    try:
+        raw = yaml.load(source, Loader=_MetadataLoader)
+    except (yaml.YAMLError, ValueError) as exc:
+        raise BuildError(f"{path}: invalid authors directory: {exc}") from exc
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise BuildError(f"{path}: authors directory must map author names to URLs or records")
+
+    directory: dict[str, dict[str, Any]] = {}
+    for raw_name, entry in raw.items():
+        name = _normalize_author_key(_string(raw_name, path, "author name", required=True))
+        if re.search(r"[*†‡]$", name):
+            raise BuildError(
+                f"{path}: author {raw_name!r} should not end with role markers (*, †, ‡); "
+                "put paper-specific markers in the publication's authors list instead"
+            )
+        if name in directory:
+            raise BuildError(f"{path}: duplicate author entry {name!r}")
+
+        record: dict[str, Any] = {}
+        if isinstance(entry, str):
+            url = _url(_string(entry, path, f"{name}.url"), path, f"{name}.url")
+            if url:
+                record["url"] = url
+        elif isinstance(entry, dict):
+            unknown = set(entry) - {"url", "emphasis"}
+            if unknown:
+                raise BuildError(f"{path}: unknown {name} field(s): {', '.join(sorted(unknown))}")
+            if "url" in entry:
+                url = _url(_string(entry["url"], path, f"{name}.url"), path, f"{name}.url")
+                if url:
+                    record["url"] = url
+            if "emphasis" in entry:
+                if type(entry["emphasis"]) is not bool:
+                    raise BuildError(f"{path}: {name}.emphasis must be true or false")
+                record["emphasis"] = entry["emphasis"]
+        else:
+            raise BuildError(f"{path}: {name} must be a URL string or a record with url/emphasis")
+        directory[name] = record
+    return directory
+
+
+def _resolve_author(
+    author: Any,
+    path: Path,
+    field: str,
+    authors_directory: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    if isinstance(author, str):
+        name = _string(author, path, field, required=True)
+        overrides: dict[str, Any] = {}
+    elif isinstance(author, dict):
+        unknown = set(author) - {"name", "url", "emphasis"}
+        if unknown:
+            raise BuildError(f"{path}: unknown {field} field(s): {', '.join(sorted(unknown))}")
+        name = _string(author.get("name"), path, f"{field}.name", required=True)
+        overrides = author
+    else:
+        raise BuildError(f"{path}: {field} must be an author name string or a record containing name")
+
+    defaults = (
+        authors_directory.get(_normalize_author_key(name))
+        or authors_directory.get(_canonical_author_key(name))
+        or {}
+    )
+    record: dict[str, Any] = {"name": name}
+    if "url" in overrides:
+        record["url"] = _url(_string(overrides["url"], path, f"{field}.url"), path, f"{field}.url")
+    elif "url" in defaults:
+        record["url"] = defaults["url"]
+
+    if "emphasis" in overrides:
+        if type(overrides["emphasis"]) is not bool:
+            raise BuildError(f"{path}: {field}.emphasis must be true or false")
+        record["emphasis"] = overrides["emphasis"]
+    elif "emphasis" in defaults:
+        record["emphasis"] = defaults["emphasis"]
+    return record
+
+
+def _publication(path: Path, authors_directory: dict[str, dict[str, Any]]) -> dict[str, Any]:
     metadata, body = _front_matter(path)
     unknown = set(metadata) - PUBLICATION_FIELDS
     if unknown:
@@ -215,23 +402,11 @@ def _publication(path: Path) -> dict[str, Any]:
     publication["year"] = year
     authors = metadata.get("authors")
     if not isinstance(authors, list) or not authors:
-        raise BuildError(f"{path}: authors must be a nonempty list of records containing name")
-    publication["authors"] = []
-    for index, author in enumerate(authors):
-        field = f"authors[{index}]"
-        if not isinstance(author, dict):
-            raise BuildError(f"{path}: {field} must be a record containing name")
-        unknown = set(author) - {"name", "url", "emphasis"}
-        if unknown:
-            raise BuildError(f"{path}: unknown {field} field(s): {', '.join(sorted(unknown))}")
-        record: dict[str, Any] = {"name": _string(author.get("name"), path, f"{field}.name", required=True)}
-        if "url" in author:
-            record["url"] = _url(_string(author["url"], path, f"{field}.url"), path, f"{field}.url")
-        if "emphasis" in author:
-            if type(author["emphasis"]) is not bool:
-                raise BuildError(f"{path}: {field}.emphasis must be true or false")
-            record["emphasis"] = author["emphasis"]
-        publication["authors"].append(record)
+        raise BuildError(f"{path}: authors must be a nonempty list of author names or records")
+    publication["authors"] = [
+        _resolve_author(author, path, f"authors[{index}]", authors_directory)
+        for index, author in enumerate(authors)
+    ]
 
     for field in TEXT_FIELDS:
         if field not in metadata:
@@ -253,9 +428,9 @@ def _publication(path: Path) -> dict[str, Any]:
     return publication
 
 
-def _publications(directory: Path) -> list[dict[str, Any]]:
+def _publications(directory: Path, authors_directory: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     records = [
-        _publication(path)
+        _publication(path, authors_directory)
         for path in sorted(directory.rglob("*.md"))
     ]
     records.sort(key=lambda record: record["year"], reverse=True)
@@ -294,13 +469,17 @@ def build_site(root: Path | str = ROOT) -> list[Path]:
         placeholder = "{{ " + section + " }}"
         if template.count(placeholder) != 1:
             raise BuildError(f"{template_path}: expected exactly one {placeholder} placeholder")
-        rendered_sections[placeholder] = _markdown(service=section == "service").render(
+        rendered_sections[placeholder] = _markdown(
+            bio=section == "bio",
+            service=section == "service",
+        ).render(
             _read(root / "contents" / f"{section}.md")
         ).strip()
     # Replace in one pass: literal placeholder-like text in content is content.
     html = re.sub(r"\{\{ (bio|service|miscellaneous) \}\}", lambda match: rendered_sections[match[0]], template)
     news = _news(root / "contents" / "news.md")
-    publications = _publications(root / "contents" / "publications")
+    authors_directory = _authors_directory(root / "contents" / "authors.yaml")
+    publications = _publications(root / "contents" / "publications", authors_directory)
     outputs = {
         root / "index.html": html,
         root / "data" / "news.json": json.dumps(news, ensure_ascii=False, indent=2) + "\n",
