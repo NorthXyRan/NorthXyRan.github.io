@@ -54,7 +54,7 @@ class BuildTests(unittest.TestCase):
         )
         self.assertIn(
             '<strong class="domain-badge domain-badge-ai4ed">'
-            '<span class="domain-badge-icon" aria-hidden="true"></span>Education '
+            '<span class="domain-badge-lead"><span class="domain-badge-icon" aria-hidden="true"></span>Education</span> '
             '<span class="domain-badge-code">(AI4Ed)</span>'
             '</strong>',
             html,

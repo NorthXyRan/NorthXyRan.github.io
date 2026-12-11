@@ -199,6 +199,20 @@ html[data-theme="dark"] .domain-badge {
   font-weight: var(--weight-medium);
 }
 
+.domain-badge-lead {
+  white-space: nowrap;
+}
+
+/* Narrow screens: let a badge flow like text instead of jumping whole to the next line */
+@media (max-width: 820px) {
+  .domain-badge {
+    display: inline;
+    white-space: normal;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+}
+
 /* SNU HCIL-inspired topbar: slides down as one capsule once name exits on desktop; pure-GPU top-down sheet on mobile */
 .topbar-chrome {
   --topbar-bokeh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='260' viewBox='0 0 520 260'%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='28' cy='34' r='2.4' fill-opacity='.72'/%3E%3Ccircle cx='54' cy='86' r='1.7' fill-opacity='.55'/%3E%3Ccircle cx='76' cy='22' r='3.1' fill-opacity='.68'/%3E%3Ccircle cx='92' cy='142' r='2.2' fill-opacity='.62'/%3E%3Ccircle cx='42' cy='198' r='2.8' fill-opacity='.66'/%3E%3Ccircle cx='118' cy='58' r='1.9' fill-opacity='.52'/%3E%3Ccircle cx='136' cy='112' r='3.3' fill-opacity='.74'/%3E%3Ccircle cx='108' cy='224' r='2.1' fill-opacity='.58'/%3E%3Ccircle cx='164' cy='28' r='2.3' fill-opacity='.64'/%3E%3Ccircle cx='182' cy='168' r='2.9' fill-opacity='.66'/%3E%3Ccircle cx='154' cy='88' r='1.5' fill-opacity='.46'/%3E%3Ccircle cx='208' cy='46' r='3.2' fill-opacity='.7'/%3E%3Ccircle cx='226' cy='128' r='2.1' fill-opacity='.56'/%3E%3Ccircle cx='198' cy='236' r='2.5' fill-opacity='.6'/%3E%3Ccircle cx='252' cy='19' r='1.8' fill-opacity='.5'/%3E%3Ccircle cx='268' cy='76' r='2.7' fill-opacity='.62'/%3E%3Ccircle cx='244' cy='186' r='3.1' fill-opacity='.65'/%3E%3Ccircle cx='294' cy='144' r='1.9' fill-opacity='.48'/%3E%3Ccircle cx='312' cy='38' r='2.4' fill-opacity='.54'/%3E%3Ccircle cx='286' cy='218' r='2.2' fill-opacity='.5'/%3E%3Ccircle cx='338' cy='96' r='2.8' fill-opacity='.52'/%3E%3Ccircle cx='358' cy='174' r='1.8' fill-opacity='.42'/%3E%3Ccircle cx='376' cy='29' r='2.1' fill-opacity='.44'/%3E%3Ccircle cx='396' cy='122' r='2.5' fill-opacity='.4'/%3E%3Ccircle cx='424' cy='62' r='1.7' fill-opacity='.34'/%3E%3Ccircle cx='418' cy='208' r='2.3' fill-opacity='.36'/%3E%3Ccircle cx='458' cy='148' r='1.9' fill-opacity='.28'/%3E%3Ccircle cx='486' cy='44' r='2.1' fill-opacity='.26'/%3E%3Ccircle cx='66' cy='166' r='1.6' fill-opacity='.48'/%3E%3Ccircle cx='144' cy='196' r='1.8' fill-opacity='.52'/%3E%3Ccircle cx='326' cy='242' r='1.7' fill-opacity='.44'/%3E%3C/g%3E%3C/svg%3E");

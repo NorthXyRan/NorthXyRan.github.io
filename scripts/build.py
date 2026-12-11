@@ -148,9 +148,12 @@ def _markdown(*, bio: bool = False, service: bool = False) -> MarkdownIt:
             if badge_close_index is not None and index == badge_close_index - 1:
                 label, sep, code = tokens[index].content.rpartition(" (")
                 code_html = f' <span class="domain-badge-code">({escapeHtml(code)}</span>' if sep else ""
+                # Keep the icon glued to the first word so a wrapped badge never strands it.
+                first, space, rest = (label or tokens[index].content).partition(" ")
                 return (
+                    '<span class="domain-badge-lead">'
                     '<span class="domain-badge-icon" aria-hidden="true"></span>'
-                    f"{escapeHtml(label or tokens[index].content)}{code_html}"
+                    f"{escapeHtml(first)}</span>{space}{escapeHtml(rest)}{code_html}"
                 )
             return bio_text_base(tokens, index, options, env)
 
