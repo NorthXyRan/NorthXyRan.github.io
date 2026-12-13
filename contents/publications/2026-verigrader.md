@@ -9,6 +9,7 @@ url: "https://dl.acm.org/doi/10.1145/3772318.3791034"
 venue: "CHI 2026"
 venue_short: "CHI"
 venue_logo: "/images/conferences/CHI26.png"
+venue_logo_dark: "/images/conferences/CHI26-dark.png"
 venue_url: "https://chi2026.acm.org/"
 authors:
   - "Fengyan Lin"

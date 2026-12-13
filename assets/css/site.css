@@ -1,7 +1,9 @@
 :root {
   color-scheme: light;
   /* Strict 3-step body type scale (+ dedicated display masthead pairing) */
-  --font-sans: "Avenir Next", Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* Nunito Sans stands in for Avenir Next where it is not installed (Windows,
+     Android); Apple devices never download it because Avenir comes first. */
+  --font-sans: "Avenir Next", Avenir, "Nunito Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-display: "Newsreader", Charter, Georgia, serif;
   --font-serif-cn: "Noto Serif SC", "Songti SC", "STSong", "Source Han Serif SC", "SimSun", serif;
   --text-sm: 0.875rem;
@@ -43,7 +45,6 @@
   --control-fg: #2f2f33;
   --control-hover-bg: rgba(0, 0, 0, 0.06);
   --pill-bg: #e2e2dd;
-  --logo-surface: transparent;
 }
 
 html[data-theme="dark"] {
@@ -65,7 +66,6 @@ html[data-theme="dark"] {
   --control-fg: #e9e9ef;
   --control-hover-bg: rgba(255, 255, 255, 0.09);
   --pill-bg: #33333d;
-  --logo-surface: #e6e6e1;
   --crest-fill: #f4f4f0;
 }
 
@@ -80,7 +80,9 @@ html {
 
 body {
   margin: 0;
-  background: radial-gradient(900px circle at 18% 0%, var(--bg-tint), transparent 60%), var(--bg);
+  /* no-repeat: when the window is taller than the page (full-page screenshots,
+     overscroll bounce), a repeated tile would start a second tinted band. */
+  background: radial-gradient(900px circle at 18% 0%, var(--bg-tint), transparent 60%) no-repeat, var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--text-body);
@@ -451,23 +453,25 @@ button:focus-visible {
   line-height: 1;
 }
 
-.theme-icon-sun,
+/* The theme button shows where a click goes: a moon in light mode, a sun in dark mode.
+   Keyed on data-theme (set before first paint) so the right icon shows before site.js runs. */
+.theme-icon-moon,
 .menu-icon-bars {
   opacity: 1;
   transform: rotate(0deg) scale(1);
 }
 
-.theme-icon-moon {
-  opacity: 0;
-  transform: rotate(24deg) scale(0.78);
-}
-
-.theme-btn.is-dark .theme-icon-sun {
+.theme-icon-sun {
   opacity: 0;
   transform: rotate(-20deg) scale(0.78);
 }
 
-.theme-btn.is-dark .theme-icon-moon {
+html[data-theme="dark"] .theme-icon-moon {
+  opacity: 0;
+  transform: rotate(24deg) scale(0.78);
+}
+
+html[data-theme="dark"] .theme-icon-sun {
   opacity: 1;
   transform: rotate(0deg) scale(1);
 }
@@ -491,6 +495,21 @@ button:focus-visible {
   max-width: var(--page-max);
   margin: 0 auto;
   padding: 48px var(--page-pad-x) 80px;
+}
+
+.site-footer {
+  width: calc(100% - 2 * var(--page-pad-x));
+  max-width: calc(var(--page-max) - 2 * var(--page-pad-x));
+  margin: 0 auto;
+  padding: 18px 0 40px;
+  border-top: 1px solid var(--line);
+  color: var(--subtle);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.site-footer p {
+  margin: 0;
 }
 
 .name {
@@ -673,17 +692,10 @@ section[id] {
   margin-bottom: 0;
 }
 
-.education-logo,
-.pub-logo-surface {
-  border-radius: 8px;
-  background: var(--logo-surface);
-}
-
 .education-logo {
   --education-logo-width: 136px;
   --education-logo-height: 46px;
   --education-logo-padding: 10px;
-  /* Keep the original artwork readable without recoloring its brand colors. */
   width: calc(var(--education-logo-width) + 2 * var(--education-logo-padding));
   height: calc(var(--education-logo-height) + 2 * var(--education-logo-padding));
   padding: var(--education-logo-padding);
@@ -693,22 +705,29 @@ section[id] {
   flex-shrink: 0;
 }
 
-.education-logo picture {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* School logos are CSS backgrounds so each visitor downloads only the one
+   variant they see: wide or icon (by width), light or dark (by theme). */
+.school-logo {
+  display: block;
   width: 100%;
   height: 100%;
+  background: var(--school-logo) center / contain no-repeat;
 }
 
-.education-logo img {
-  display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  object-position: center;
+.school-logo-hkust {
+  --school-logo: url("/images/logo/hkust-logo-wide.png");
+}
+
+.school-logo-scut {
+  --school-logo: url("/images/logo/scut-logo-wide.png");
+}
+
+html[data-theme="dark"] .school-logo-hkust {
+  --school-logo: url("/images/logo/hkust-logo-wide-dark.png");
+}
+
+html[data-theme="dark"] .school-logo-scut {
+  --school-logo: url("/images/logo/scut-logo-wide-dark.png");
 }
 
 .pager {
@@ -926,6 +945,15 @@ section[id] {
   height: 38px;
   max-width: 100%;
   object-fit: contain;
+}
+
+.pub-header-logo .venue-logo-dark,
+html[data-theme="dark"] .pub-header-logo .venue-logo-light {
+  display: none;
+}
+
+html[data-theme="dark"] .pub-header-logo .venue-logo-dark {
+  display: block;
 }
 
 .pub-title {
@@ -1347,6 +1375,25 @@ html[data-theme="dark"] .venue-tag.tag-iui {
     grid-area: logo;
     margin-top: 0;
     justify-self: flex-end;
+  }
+
+  .school-logo-hkust {
+    --school-logo: url("/images/logo/hkust-logo-icon.png");
+  }
+
+  .school-logo-scut {
+    --school-logo: url("/images/logo/scut-logo-icon.png");
+  }
+
+  html[data-theme="dark"] .school-logo-hkust {
+    --school-logo: url("/images/logo/hkust-logo-icon-dark.png");
+  }
+
+  /* Same file and backing disc as the SCUT icon in the bio */
+  html[data-theme="dark"] .school-logo-scut {
+    --school-logo: url("/images/logo/scut-logo-icon.png");
+    border-radius: 50%;
+    background-color: var(--crest-fill);
   }
 }
 

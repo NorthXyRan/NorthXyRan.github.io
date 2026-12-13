@@ -9,6 +9,7 @@ authors:
 venue: "Conference or journal name"
 venue_short: "Short name"
 venue_logo: ""
+venue_logo_dark: "" # Optional: shown instead of venue_logo in dark mode
 venue_url: ""
 teaser: "" # Image or video URL
 keywords: "Education, HCI"

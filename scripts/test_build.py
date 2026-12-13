@@ -18,7 +18,7 @@ class BuildTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name).resolve()
-        self.write("templates/index.html", "<article>{{ bio }}</article>\n<section>{{ service }}</section>\n<aside>{{ miscellaneous }}</aside>\n<div id=\"news-list\" data-per-page=\"{{ news_per_page }}\">{{ news }}</div>\n<nav>{{ publication_filters }}</nav>\n<div id=\"pub-list\">{{ publications }}</div>\n")
+        self.write("templates/index.html", "<article>{{ bio }}</article>\n<section>{{ service }}</section>\n<aside>{{ miscellaneous }}</aside>\n<div id=\"news-list\" data-per-page=\"{{ news_per_page }}\">{{ news }}</div>\n<nav>{{ publication_filters }}</nav>\n<div id=\"pub-list\">{{ publications }}</div>\n<footer>{{ footer }}</footer>\n")
         self.write("contents/bio.md", "Hello **world**.")
         self.write("contents/service.md", "## Reviewer\n\nACM CHI 2027")
         self.write("contents/miscellaneous.md", "I play *piano*.")
@@ -372,6 +372,27 @@ class BuildTests(unittest.TestCase):
                     build_site(self.root)
                 self.assertIn(str(path), str(error.exception))
                 self.assertIn(expected, str(error.exception))
+
+    def test_footer_uses_the_commit_date_or_omits_it(self):
+        import build
+        from datetime import date
+        self.assertEqual(build._render_footer(None), "© Fengyan (Daniel) Lin")
+        self.assertEqual(
+            build._render_footer(date(2026, 12, 13)),
+            '© 2026 Fengyan (Daniel) Lin · Last updated <time datetime="2026-12-13">Dec 2026</time>',
+        )
+        build_site(self.root)  # a temporary directory is not a git checkout
+        self.assertIn("<footer>© Fengyan (Daniel) Lin</footer>", self.html())
+
+    def test_dark_venue_logo_is_optional(self):
+        self.publication("plain.md", title="Plain", venue="IUI 2027", venue_logo="/images/iui.png")
+        self.publication("themed.md", title="Themed", venue="CHI 2026", venue_logo="/images/chi.png",
+                         venue_logo_dark="/images/chi-dark.png")
+        build_site(self.root)
+        html = self.html()
+        self.assertIn('<img src="/images/iui.png" alt="IUI 2027 logo" />', html)
+        self.assertIn('class="venue-logo-light" src="/images/chi.png"', html)
+        self.assertIn('class="venue-logo-dark" src="/images/chi-dark.png"', html)
 
     def test_bad_template_does_not_produce_outputs(self):
         self.write("templates/index.html", "{{ bio }} {{ service }} {{ bio }}")

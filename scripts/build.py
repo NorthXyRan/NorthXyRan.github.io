@@ -13,6 +13,7 @@ from datetime import date
 import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -30,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SECTIONS = ("bio", "service", "miscellaneous")
 # Lists rendered into the page at build time, so crawlers and link previews see
 # them without running JavaScript. site.js only paginates and filters them.
-LIST_PLACEHOLDERS = ("news", "news_per_page", "publication_filters", "publications")
+LIST_PLACEHOLDERS = ("news", "news_per_page", "publication_filters", "publications", "footer")
 NEWS_PER_PAGE = 3  # site.js reads this from the news list's data-per-page attribute
 # Add resource types here; papers only need the matching front matter field.
 PUBLICATION_RESOURCES = (
@@ -42,11 +43,11 @@ PUBLICATION_RESOURCES = (
 )
 VIDEO_EXTENSIONS = re.compile(r"\.(?:mp4|m4v|mov|webm|ogv|ogg)$", re.IGNORECASE)
 TEXT_FIELDS = (
-    "venue", "venue_short", "venue_logo", "venue_url",
+    "venue", "venue_short", "venue_logo", "venue_logo_dark", "venue_url",
     "url", "teaser", "pdf", "video", "code", "project", "slides",
 )
 URL_FIELDS = {
-    "venue_logo", "venue_url",
+    "venue_logo", "venue_logo_dark", "venue_url",
     "url", "teaser", "pdf", "video", "code", "project", "slides",
 }
 PUBLICATION_FIELDS = {"title", "date", "authors", "keywords", *TEXT_FIELDS}
@@ -546,7 +547,14 @@ def _render_publication(publication: dict[str, Any], index: int) -> str:
 
     logo = ""
     if publication.get("venue_logo"):
-        image = f'<img src="{_attr(publication["venue_logo"])}" alt="{_attr(venue + " logo")}" />'
+        alt = _attr(venue + " logo")
+        image = f'<img src="{_attr(publication["venue_logo"])}" alt="{alt}" />'
+        if publication.get("venue_logo_dark"):
+            # Both are lazy so the browser fetches only the one the theme shows.
+            image = (
+                f'<img class="venue-logo-light" src="{_attr(publication["venue_logo"])}" alt="{alt}" loading="lazy" />'
+                f'<img class="venue-logo-dark" src="{_attr(publication["venue_logo_dark"])}" alt="{alt}" loading="lazy" />'
+            )
         if publication.get("venue_url"):
             image = f'<a href="{_attr(publication["venue_url"])}" target="_blank" rel="noopener">{image}</a>'
         logo = f'<div class="pub-header-logo"><div class="pub-logo-surface">{image}</div></div>'
@@ -597,6 +605,32 @@ def _render_publications(publications: list[dict[str, Any]]) -> str:
     if not publications:
         return '<p class="content-status">No publications yet.</p>'
     return "\n".join(_render_publication(publication, index) for index, publication in enumerate(publications))
+
+
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _last_commit_date(root: Path) -> date | None:
+    """Date of the checked-out commit; None outside a git checkout."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "log", "-1", "--format=%cs"],
+            capture_output=True, text=True, timeout=10, check=True,
+        )
+        return date.fromisoformat(result.stdout.strip())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _render_footer(updated: date | None) -> str:
+    # Derived from the commit, not the clock, so rebuilding the same commit
+    # produces identical output.
+    if updated is None:
+        return "© Fengyan (Daniel) Lin"
+    return (
+        f"© {updated.year} Fengyan (Daniel) Lin · Last updated "
+        f'<time datetime="{updated.isoformat()}">{MONTHS[updated.month - 1]} {updated.year}</time>'
+    )
 
 
 def _write_if_changed(path: Path, content: str) -> bool:
@@ -657,6 +691,7 @@ def build_site(root: Path | str = ROOT) -> list[Path]:
     rendered["news_per_page"] = str(NEWS_PER_PAGE)
     rendered["publication_filters"] = _render_publication_filters(publications)
     rendered["publications"] = _render_publications(publications)
+    rendered["footer"] = _render_footer(_last_commit_date(root))
     # Replace in one pass: literal placeholder-like text in content is content.
     names = "|".join(re.escape(name) for name in rendered)
     html = re.sub(r"\{\{ (" + names + r") \}\}", lambda match: rendered[match[1]], template)

@@ -51,7 +51,6 @@ function applyTheme(theme) {
   const next = theme === "dark" ? "light" : "dark";
   btn.setAttribute("aria-label", `Switch to ${next} mode`);
   btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
-  btn.classList.toggle("is-dark", theme === "dark");
 }
 
 function setupThemeToggle() {
