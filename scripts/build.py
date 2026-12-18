@@ -198,7 +198,7 @@ def _markdown(*, bio: bool = False, service: bool = False) -> MarkdownIt:
     return md
 
 
-def _news(path: Path) -> list[dict[str, str]]:
+def _news(path: Path) -> list[dict[str, Any]]:
     source = _read(path)
     md = _markdown()
     # Reference-style link definitions belong to the whole Markdown file,
@@ -212,20 +212,21 @@ def _news(path: Path) -> list[dict[str, str]]:
     ]
     if not headings:
         if source.strip():
-            raise BuildError(f"{path}: news entries must start with ## YYYY-MM-DD or ## Pinned 📌")
+            raise BuildError(f"{path}: news entries must start with ## YYYY-MM-DD or ## Pinned")
         return []
 
     # Markdown counts LF lines. str.splitlines() also splits Unicode paragraph
     # separators, which would put these slices out of sync with token maps.
     lines = source.split("\n")
     if md.render("\n".join(lines[:headings[0][0][0]]), environment).strip():
-        raise BuildError(f"{path}: put news content below a ## YYYY-MM-DD or ## Pinned 📌 heading")
+        raise BuildError(f"{path}: put news content below a ## YYYY-MM-DD or ## Pinned heading")
 
     entries = []
     for index, (line_map, label) in enumerate(headings):
         label = label.strip()
-        if label == "Pinned 📌":
-            display_date = label
+        # "## Pinned" with or without the pin emoji; the page draws its own icon.
+        if label.removesuffix("📌").strip() == "Pinned":
+            display_date, iso_date = "Pinned", None
         else:
             try:
                 if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", label):
@@ -234,15 +235,16 @@ def _news(path: Path) -> list[dict[str, str]]:
             except ValueError as exc:
                 raise BuildError(
                     f"{path}:{line_map[0] + 1}: invalid news date {label!r}; "
-                    "use YYYY-MM-DD or Pinned 📌"
+                    "use YYYY-MM-DD or Pinned"
                 ) from exc
-            display_date = f"{parsed.year % 100:02d}/{parsed.month}/{parsed.day}"
+            display_date = f"{MONTHS[parsed.month - 1]} {parsed.day}, {parsed.year}"
+            iso_date = parsed.isoformat()
         end = headings[index + 1][0][0] if index + 1 < len(headings) else len(lines)
         body = "\n".join(lines[line_map[1]:end]).strip()
         text = md.render(body, environment).strip()
         if not text:
             raise BuildError(f"{path}:{line_map[0] + 1}: news entry {label!r} has no content")
-        entries.append({"date": display_date, "text": text})
+        entries.append({"date": display_date, "iso": iso_date, "text": text})
     return entries
 
 
@@ -464,7 +466,13 @@ def _attr(value: Any) -> str:
     return escapeHtml(str(value))
 
 
-def _render_news(entries: list[dict[str, str]]) -> str:
+def _render_news_date(entry: dict[str, Any]) -> str:
+    if entry["iso"] is None:
+        return '<i class="fa-solid fa-thumbtack news-pin" aria-hidden="true"></i>Pinned'
+    return f'<time datetime="{entry["iso"]}">{escapeHtml(entry["date"])}</time>'
+
+
+def _render_news(entries: list[dict[str, Any]]) -> str:
     if not entries:
         return '<p class="content-status">No news yet.</p>'
     rows = []
@@ -472,7 +480,7 @@ def _render_news(entries: list[dict[str, str]]) -> str:
         later = " is-later-page" if index >= NEWS_PER_PAGE else ""
         rows.append(
             f'<article class="news-row{later}">'
-            f'<div class="news-date">{escapeHtml(entry["date"])}</div>'
+            f'<div class="news-date">{_render_news_date(entry)}</div>'
             f'<div class="news-text">{entry["text"]}</div>'
             "</article>"
         )
@@ -495,12 +503,34 @@ def _publication_categories(publication: dict[str, Any]) -> list[tuple[str, str]
     return list(categories.items())
 
 
-def _render_publication_filters(publications: list[dict[str, Any]]) -> str:
+def _filter_order(path: Path) -> list[str]:
+    """Keywords in the order their filter tabs should appear; [] when the file is absent."""
+    if not path.exists():
+        return []
+    try:
+        raw = yaml.load(_read(path), Loader=_MetadataLoader)
+    except (yaml.YAMLError, ValueError) as exc:
+        raise BuildError(f"{path}: invalid filter order: {exc}") from exc
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise BuildError(f"{path}: filter order must be a list of keywords")
+    return [" ".join(_string(item, path, f"[{index}]", required=True).lower().split())
+            for index, item in enumerate(raw)]
+
+
+def _render_publication_filters(publications: list[dict[str, Any]], order: list[str] = ()) -> str:
     categories: dict[str, str] = {}
     for publication in publications:
         for category_id, label in _publication_categories(publication):
             categories.setdefault(category_id, label)
-    filters = [("all", "All (by Year)")] + sorted(categories.items(), key=lambda item: item[1].casefold())
+    # Keywords listed in contents/publication_filters.yaml come first, in that order;
+    # the rest follow alphabetically.
+    rank = {keyword: index for index, keyword in enumerate(order)}
+    def position(item: tuple[str, str]) -> tuple[int, str]:
+        label = " ".join(item[1].lower().split())
+        return rank.get(label, len(rank)), item[1].casefold()
+    filters = [("all", "All")] + sorted(categories.items(), key=position)
     return "".join(
         f'<button type="button" class="tab{" is-active" if category_id == "all" else ""}" '
         f'data-filter="{_attr(category_id)}" aria-pressed="{"true" if category_id == "all" else "false"}" '
@@ -591,12 +621,14 @@ def _render_publication(publication: dict[str, Any], index: int) -> str:
         "</div>"
         f"{logo}"
         "</div>"
+        "</div>"
+        # Links and abstract sit outside .pub-body: the teaser centres on title, venue
+        # and authors alone, and stays put when the abstract opens.
         '<div class="pub-links-row">'
         f'<div class="pub-links">{"".join(links)}</div>'
         f"{toggle}"
         "</div>"
         f"{abstract}"
-        "</div>"
         "</article>"
     )
 
@@ -689,7 +721,9 @@ def build_site(root: Path | str = ROOT) -> list[Path]:
     publications = content["publications"]
     rendered["news"] = _render_news(content["news"])
     rendered["news_per_page"] = str(NEWS_PER_PAGE)
-    rendered["publication_filters"] = _render_publication_filters(publications)
+    rendered["publication_filters"] = _render_publication_filters(
+        publications, _filter_order(root / "contents" / "publication_filters.yaml")
+    )
     rendered["publications"] = _render_publications(publications)
     rendered["footer"] = _render_footer(_last_commit_date(root))
     # Replace in one pass: literal placeholder-like text in content is content.

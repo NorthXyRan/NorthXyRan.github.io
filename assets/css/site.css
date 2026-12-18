@@ -8,7 +8,9 @@
   --font-serif-cn: "Noto Serif SC", "Songti SC", "STSong", "Source Han Serif SC", "SimSun", serif;
   --text-sm: 0.875rem;
   --text-body: clamp(1rem, 0.96rem + 0.18vw, 1.0625rem);
-  --text-section: clamp(1.3125rem, 1.2rem + 0.42vw, 1.5625rem);
+  /* Newsreader sets smaller than Avenir at the same size, so section titles run a step larger */
+  --text-section: clamp(1.5rem, 1.36rem + 0.5vw, 1.8125rem);
+  --text-subsection: clamp(1.1875rem, 1.12rem + 0.25vw, 1.3125rem);
   --text-name: clamp(2.2rem, 1.62rem + 2.3vw, 3.375rem);
   --text-name-cn: clamp(1.125rem, 1rem + 0.4vw, 1.3125rem);
   --text-chrome-brand: clamp(1.25rem, 1.12rem + 0.45vw, 1.5rem);
@@ -33,7 +35,7 @@
   --text: #232325;
   --text-soft: #3f3f44;
   --text-mid: #55555c;
-  --heading: #4a4a50;
+  --heading: #1f1f22;
   --muted: #64646c;
   --subtle: #7c7c85;
   --accent: #8c4848;
@@ -54,7 +56,7 @@ html[data-theme="dark"] {
   --text: #e9e9ef;
   --text-soft: #ceced7;
   --text-mid: #c5c5cf;
-  --heading: #dadbe3;
+  --heading: #ececf2;
   --muted: #b0b0bc;
   --subtle: #9898a5;
   --accent: #e4b4b4;
@@ -601,6 +603,41 @@ section[id] {
   margin-bottom: 0;
 }
 
+/* Research areas are the bio's one coloured element; links stay plain until
+   pointed at, so colour without an underline reads as emphasis, not a link. */
+.bio-right strong:not(.domain-badge) {
+  color: var(--blue-link);
+}
+
+/* Bio links read as plain text, marked only by a faint underline,
+   and take their colour when pointed at or focused. */
+.bio-right a,
+.bio-right a.blue-link {
+  color: inherit !important;
+  text-decoration: none;
+}
+
+.bio-right a:not(.school-link),
+.bio-right .school-link-text {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.bio-right a:is(:hover, :focus-visible) {
+  color: var(--accent) !important;
+}
+
+.bio-right a.blue-link:is(:hover, :focus-visible) {
+  color: var(--blue-link) !important;
+}
+
+.bio-right a:not(.school-link):is(:hover, :focus-visible),
+.bio-right .school-link:is(:hover, :focus-visible) .school-link-text {
+  text-decoration-color: currentColor;
+}
+
 .section-title-row {
   display: flex;
   flex-wrap: wrap;
@@ -611,20 +648,30 @@ section[id] {
   margin-bottom: 16px;
 }
 
+/* Section titles share the masthead's serif, so the display face runs through the page */
 .section-heading {
   margin: 0;
   color: var(--heading);
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
   font-size: var(--text-section);
-  font-weight: var(--weight-semibold);
-  line-height: 1.3;
-  letter-spacing: -0.02em;
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
+  letter-spacing: -0.012em;
 }
 
 .section-marker {
   margin-right: 0.22em;
   color: var(--subtle);
-  font-size: 0.85em;
+  font-family: var(--font-sans);
+  font-size: 0.72em;
   font-weight: var(--weight-regular);
+  vertical-align: 0.08em;
+}
+
+/* Prose sections sit in the same right-hand column as news and education */
+.rail-body {
+  margin-left: calc(var(--rail-width) + var(--rail-gap));
 }
 
 .education-main,
@@ -632,17 +679,42 @@ section[id] {
   font-size: var(--text-body);
 }
 
-.service-heading {
-  margin: 0 0 6px;
+/* Role in the left rail as a "##" sub-heading in the section serif; venues in the right column */
+.service-list {
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  column-gap: var(--rail-gap);
+  row-gap: 4px;
+  align-items: baseline;
+  padding-top: 6px;
+}
+
+/* Everything but the role goes in the right column, so lists or extra blocks
+   in service.md never fall into the rail */
+.service-list > * {
+  grid-column: 2;
+  margin: 0;
+}
+
+.service-list > .service-heading {
+  grid-column: 1;
+  margin: 0;
   color: var(--heading);
-  font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
-  line-height: 1.4;
-  letter-spacing: -0.01em;
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-size: var(--text-subsection);
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+  letter-spacing: -0.008em;
+  text-align: right;
+}
+
+/* In the rail the role already reads as a label; "##" only shows once it stacks on phones */
+.service-heading .section-marker {
+  display: none;
 }
 
 .service-venue {
-  margin: 0;
   color: var(--text-soft);
 }
 
@@ -808,6 +880,13 @@ html[data-theme="dark"] .school-logo-scut {
   min-width: 0;
 }
 
+.news-pin {
+  margin-inline-end: 0.4em;
+  color: var(--accent);
+  font-size: 0.86em;
+  transform: rotate(30deg);
+}
+
 /* Markdown adds paragraph wrappers; keep the existing row and abstract spacing. */
 .news-text > :first-child,
 .pub-abstract > :first-child {
@@ -863,19 +942,21 @@ html[data-theme="dark"] .school-logo-scut {
 
 .pub-card {
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr);
-  gap: 28px;
+  /* Teaser fills the left rail so titles line up with news and education text */
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  column-gap: var(--rail-gap);
   padding-top: 8px;
 }
 
+/* Teaser centres vertically on title, venue and authors; links and abstract sit in rows below */
 .pub-card > :is(img, .pub-teaser) {
+  align-self: center;
   width: 100%;
   border-radius: 8px;
   border: 1px solid var(--line);
 }
 
 .pub-teaser {
-  align-self: start;
   height: auto;
   object-fit: contain;
 }
@@ -1044,7 +1125,8 @@ html[data-theme="dark"] .venue-tag.tag-iui {
 }
 
 .pub-links-row {
-  margin-top: 10px;
+  grid-column: -2 / -1;
+  margin-top: 16px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1082,6 +1164,7 @@ html[data-theme="dark"] .venue-tag.tag-iui {
 }
 
 .pub-abstract {
+  grid-column: -2 / -1;
   margin-top: 10px;
   color: var(--text-soft);
   font-size: var(--text-sm);
@@ -1097,7 +1180,7 @@ html[data-theme="dark"] .venue-tag.tag-iui {
     --text-name: clamp(1.875rem, 1.28rem + 2.5vw, 2.5rem);
     --text-name-cn: clamp(1rem, 0.9rem + 0.4vw, 1.1875rem);
     --text-chrome-brand: 1.2rem;
-    --text-section: 1.25rem;
+    --text-section: 1.5rem;
     --text-body: 0.9375rem;
     --text-sm: 0.8125rem;
     --leading-body: 1.58;
@@ -1309,7 +1392,16 @@ html[data-theme="dark"] .venue-tag.tag-iui {
 
   .pub-card {
     grid-template-columns: 1fr;
-    gap: 16px;
+    row-gap: 16px;
+  }
+
+  /* Rows already get the 16px card gap; keep links and abstract as close as on desktop */
+  .pub-links-row {
+    margin-top: 0;
+  }
+
+  .pub-abstract {
+    margin-top: -6px;
   }
 
   .pub-header {
@@ -1333,6 +1425,26 @@ html[data-theme="dark"] .venue-tag.tag-iui {
     grid-template-columns: 1fr;
     gap: 4px;
   }
+
+  .rail-body {
+    margin-left: 0;
+  }
+
+  .service-list {
+    grid-template-columns: 1fr;
+    row-gap: 2px;
+  }
+
+  .service-list > *,
+  .service-list > .service-heading {
+    grid-column: 1;
+    text-align: left;
+  }
+
+  .service-heading .section-marker {
+    display: inline;
+  }
+
 
   .news-date {
     padding-top: 0;
@@ -1472,5 +1584,14 @@ html[data-theme="dark"] .venue-tag.tag-iui {
     transition:
       transform 0.2s var(--ease-out),
       opacity 0.2s var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bio-right a,
+  .bio-right .school-link-text {
+    transition:
+      color 0.18s var(--ease-out),
+      text-decoration-color 0.18s var(--ease-out);
   }
 }

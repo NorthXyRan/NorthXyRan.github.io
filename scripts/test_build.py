@@ -69,6 +69,7 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn('<script>', html)
         self.assertNotIn('href="javascript:', html)
         self.assertIn('<h3 class="service-heading"><span class="section-marker" aria-hidden="true">##</span> Reviewer</h3>', html)
+        self.assertIn('<div class="news-date"><i class="fa-solid fa-thumbtack news-pin" aria-hidden="true"></i>Pinned</div>', html)
         self.assertIn('<p class="service-venue">ACM CHI 2027</p>', html)
         self.assertIn('<p>I play <em>piano</em>.</p>', html)
         self.assertEqual(
@@ -85,7 +86,7 @@ class BuildTests(unittest.TestCase):
         self.write("contents/news.md", "## 2026-08-21\n\nFirst **news**.\n\n```text\n## This is code\n```\n\n## Pinned 📌\n\n[Welcome](https://example.org/).\n\n## 2024-02-29\n\nLeap day.")
         build_site(self.root)
         news = self.news()
-        self.assertEqual([item["date"] for item in news], ["26/8/21", "Pinned 📌", "24/2/29"])
+        self.assertEqual([item["date"] for item in news], ["Aug 21, 2026", "Pinned", "Feb 29, 2024"])
         self.assertIn("<strong>news</strong>", news[0]["text"])
         self.assertIn("## This is code", news[0]["text"])
         self.assertIn('rel="noopener"', news[1]["text"])
@@ -165,7 +166,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn('data-per-page="3"', html)
         self.assertEqual(html.count('<article class="news-row">'), 3)
         self.assertEqual(html.count('<article class="news-row is-later-page">'), 2)
-        self.assertIn('<div class="news-date">26/1/1</div><div class="news-text"><p>News &lt;1&gt; <strong>bold</strong></p></div>', html)
+        self.assertIn('<div class="news-date"><time datetime="2026-01-01">Jan 1, 2026</time></div><div class="news-text"><p>News &lt;1&gt; <strong>bold</strong></p></div>', html)
 
     def test_publication_cards_escape_metadata_and_render_resources(self):
         self.publication(
@@ -187,7 +188,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn('Art &amp; &quot;HCI&quot;</button>', html)
         self.assertIn('class="tab is-active" data-filter="all" aria-pressed="true"', html)
         self.assertIn('aria-controls="pub-abstract-0"', html)
-        self.assertIn('<div class="pub-abstract" id="pub-abstract-0" hidden><p>My <strong>abstract</strong>.</p></div>', html)
+        self.assertIn('</button></div><div class="pub-abstract" id="pub-abstract-0" hidden><p>My <strong>abstract</strong>.</p></div></article>', html)
         self.assertNotIn("pub-card--no-teaser", html)
         self.assertNotIn("<script", html)
 
@@ -393,6 +394,22 @@ class BuildTests(unittest.TestCase):
         self.assertIn('<img src="/images/iui.png" alt="IUI 2027 logo" />', html)
         self.assertIn('class="venue-logo-light" src="/images/chi.png"', html)
         self.assertIn('class="venue-logo-dark" src="/images/chi-dark.png"', html)
+
+    def test_filter_order_file_sets_tab_order(self):
+        self.publication("a.md", title="A", keywords="Education, HCI")
+        self.publication("b.md", title="B", keywords="Visualization")
+        self.publication("c.md", title="C", keywords="Art")
+        self.write("contents/publication_filters.yaml", "- hci\n- Education\n")
+        build_site(self.root)
+        html = self.html()
+        labels = [html.index(f">{label}</button>") for label in ("All", "HCI", "Education", "Art", "Visualization")]
+        self.assertEqual(labels, sorted(labels))
+
+    def test_filter_order_must_be_a_list(self):
+        self.publication("a.md", title="A", keywords="HCI")
+        self.write("contents/publication_filters.yaml", "HCI: 1\n")
+        with self.assertRaisesRegex(BuildError, "must be a list"):
+            build_site(self.root)
 
     def test_bad_template_does_not_produce_outputs(self):
         self.write("templates/index.html", "{{ bio }} {{ service }} {{ bio }}")
