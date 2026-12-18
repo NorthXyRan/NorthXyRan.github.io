@@ -677,6 +677,8 @@ section[id] {
 .education-main,
 .news-text {
   font-size: var(--text-body);
+  /* Browser rebalances the last lines so an item never ends on a lone word or emoji */
+  text-wrap: pretty;
 }
 
 /* Role in the left rail as a "##" sub-heading in the section serif; venues in the right column */
@@ -883,7 +885,7 @@ html[data-theme="dark"] .school-logo-scut {
 .news-pin {
   margin-inline-end: 0.4em;
   color: var(--accent);
-  font-size: 0.86em;
+  font-size: 1.3em;
   transform: rotate(30deg);
 }
 
@@ -1062,6 +1064,16 @@ html[data-theme="dark"] .pub-header-logo .venue-logo-dark {
   color: var(--tag-color, var(--text-mid));
   background: var(--tag-bg, transparent);
   line-height: 1.4;
+}
+
+/* A badge with a venue URL links to the conference site */
+a.venue-tag {
+  text-decoration: none;
+  transition: background-color 0.18s var(--ease-out);
+}
+
+a.venue-tag:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--tag-color, var(--text-mid)) 22%, transparent);
 }
 
 /* --- Specific Conference Colors --- */

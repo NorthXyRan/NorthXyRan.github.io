@@ -177,8 +177,8 @@ class BuildTests(unittest.TestCase):
         )
         build_site(self.root)
         html = self.html()
-        self.assertIn('class="venue-tag tag-chi">CHI 2026</span>', html)
-        self.assertIn('<a href="https://chi.example.org/" target="_blank" rel="noopener"><img src="/images/chi.png" alt="CHI 2026 logo" /></a>', html)
+        self.assertIn('<a class="venue-tag tag-chi" href="https://chi.example.org/" target="_blank" rel="noopener">CHI 2026</a>', html)
+        self.assertIn('<div class="pub-logo-surface"><img src="/images/chi.png" alt="CHI 2026 logo" /></div>', html)
         self.assertIn('<img src="/images/paper.png" alt="Title &lt;img src=x&gt; &amp; &quot;quoted&quot;" loading="lazy" />', html)
         self.assertIn('href="/pdf/paper.pdf?title=&quot;quoted&quot;&amp;page=1"', html)
         self.assertIn('<a href="https://example.org/paper?q=a&amp;b=c" target="_blank" rel="noopener">Title &lt;img src=x&gt;', html)
@@ -410,6 +410,18 @@ class BuildTests(unittest.TestCase):
         self.write("contents/publication_filters.yaml", "HCI: 1\n")
         with self.assertRaisesRegex(BuildError, "must be a list"):
             build_site(self.root)
+
+    def test_news_emoji_never_starts_a_line(self):
+        import build
+        keep = build._keep_emoji_with_text
+        self.assertEqual(keep("co-authors! 🎉 Next"), "co-authors!\u00a0🎉 Next")
+        self.assertEqual(keep("<strong>Done</strong> ✊🏻"), "<strong>Done</strong>\u00a0✊🏻")
+        self.assertEqual(keep("a b"), "a b")
+
+    def test_pinned_heading_ignores_case_and_keeps_spelling(self):
+        self.write("contents/news.md", "## PINNED 📌\n\nWelcome.")
+        build_site(self.root)
+        self.assertIn('aria-hidden="true"></i>PINNED</div>', self.html())
 
     def test_bad_template_does_not_produce_outputs(self):
         self.write("templates/index.html", "{{ bio }} {{ service }} {{ bio }}")

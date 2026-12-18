@@ -198,6 +198,20 @@ def _markdown(*, bio: bool = False, service: bool = False) -> MarkdownIt:
     return md
 
 
+# One emoji: a pictograph with optional variation selector, skin tone, or ZWJ joins.
+_EMOJI = (
+    "[\u2600-\u27bf\U0001f000-\U0001faff]"
+    "[\ufe0f\U0001f3fb-\U0001f3ff]*"
+    "(?:\u200d[\u2600-\u27bf\U0001f000-\U0001faff][\ufe0f\U0001f3fb-\U0001f3ff]*)*"
+)
+_SPACE_BEFORE_EMOJI = re.compile(" (?=" + _EMOJI + ")")
+
+
+def _keep_emoji_with_text(html: str) -> str:
+    """Join an emoji to the word before it, so it never wraps onto a line by itself."""
+    return _SPACE_BEFORE_EMOJI.sub("\u00a0", html)
+
+
 def _news(path: Path) -> list[dict[str, Any]]:
     source = _read(path)
     md = _markdown()
@@ -224,9 +238,11 @@ def _news(path: Path) -> list[dict[str, Any]]:
     entries = []
     for index, (line_map, label) in enumerate(headings):
         label = label.strip()
-        # "## Pinned" with or without the pin emoji; the page draws its own icon.
-        if label.removesuffix("📌").strip() == "Pinned":
-            display_date, iso_date = "Pinned", None
+        # "## Pinned" in any letter case, with or without the pin emoji; the page
+        # draws its own icon and shows the word as written.
+        pinned = label.removesuffix("📌").strip()
+        if pinned.casefold() == "pinned":
+            display_date, iso_date = pinned, None
         else:
             try:
                 if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", label):
@@ -241,7 +257,7 @@ def _news(path: Path) -> list[dict[str, Any]]:
             iso_date = parsed.isoformat()
         end = headings[index + 1][0][0] if index + 1 < len(headings) else len(lines)
         body = "\n".join(lines[line_map[1]:end]).strip()
-        text = md.render(body, environment).strip()
+        text = _keep_emoji_with_text(md.render(body, environment).strip())
         if not text:
             raise BuildError(f"{path}:{line_map[0] + 1}: news entry {label!r} has no content")
         entries.append({"date": display_date, "iso": iso_date, "text": text})
@@ -468,7 +484,7 @@ def _attr(value: Any) -> str:
 
 def _render_news_date(entry: dict[str, Any]) -> str:
     if entry["iso"] is None:
-        return '<i class="fa-solid fa-thumbtack news-pin" aria-hidden="true"></i>Pinned'
+        return f'<i class="fa-solid fa-thumbtack news-pin" aria-hidden="true"></i>{escapeHtml(entry["date"])}'
     return f'<time datetime="{entry["iso"]}">{escapeHtml(entry["date"])}</time>'
 
 
@@ -573,7 +589,13 @@ def _render_publication(publication: dict[str, Any], index: int) -> str:
     if venue:
         short = publication.get("venue_short", "")
         tag_class = "tag-" + "-".join(short.lower().split()) if short else "tag-default"
-        venue_tag = f'<span class="venue-tag {_attr(tag_class)}">{escapeHtml(venue)}</span>'
+        if publication.get("venue_url"):
+            venue_tag = (
+                f'<a class="venue-tag {_attr(tag_class)}" href="{_attr(publication["venue_url"])}" '
+                f'target="_blank" rel="noopener">{escapeHtml(venue)}</a>'
+            )
+        else:
+            venue_tag = f'<span class="venue-tag {_attr(tag_class)}">{escapeHtml(venue)}</span>'
 
     logo = ""
     if publication.get("venue_logo"):
@@ -585,8 +607,6 @@ def _render_publication(publication: dict[str, Any], index: int) -> str:
                 f'<img class="venue-logo-light" src="{_attr(publication["venue_logo"])}" alt="{alt}" loading="lazy" />'
                 f'<img class="venue-logo-dark" src="{_attr(publication["venue_logo_dark"])}" alt="{alt}" loading="lazy" />'
             )
-        if publication.get("venue_url"):
-            image = f'<a href="{_attr(publication["venue_url"])}" target="_blank" rel="noopener">{image}</a>'
         logo = f'<div class="pub-header-logo"><div class="pub-logo-surface">{image}</div></div>'
 
     links = []
