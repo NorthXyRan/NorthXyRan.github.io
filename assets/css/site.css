@@ -839,9 +839,14 @@ html[data-theme="dark"] .school-logo-scut {
   font-variant-numeric: tabular-nums;
 }
 
-.pager-btn:hover:not(:disabled),
-.pager-num:hover:not(.is-active) {
-  background: var(--control-hover-bg);
+/* Hover only where a pointer can hover: on touch screens iOS leaves :hover on
+   whatever lands under the last tap, and the mobile window slides page 3 into
+   the spot where page 2 was just tapped. */
+@media (hover: hover) {
+  .pager-btn:hover:not(:disabled),
+  .pager-num:hover:not(.is-active) {
+    background: var(--control-hover-bg);
+  }
 }
 
 .pager-num.is-active {
